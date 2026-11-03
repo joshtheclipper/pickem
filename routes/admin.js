@@ -3,7 +3,8 @@ const bcrypt = require('bcryptjs');
 const db = require('../db/db');
 const { requireAdmin } = require('../middleware/auth');
 const { fetchScoreboard, fetchNcaabConferences } = require('../services/espn');
-const { syncAndGrade } = require('../services/grading');
+const { syncAndGrade, gradeSpreadProps } = require('../services/grading');
+const { homeLineFromOdds, isValidLine, spreadQuestion } = require('../services/spread');
 const push = require('../services/push');
 
 const router = express.Router();
@@ -69,6 +70,33 @@ router.get('/conferences', requireAdmin, async (req, res) => {
   res.json({ conferences: conferenceCache.list });
 });
 
+// The games-table columns for an ESPN event as sent by the admin page.
+function gameRow(g) {
+  return {
+    espn_event_id: g.espn_event_id,
+    league: g.league,
+    season_year: g.season_year,
+    week: g.week,
+    start_time: g.start_time,
+    home_team: g.home_team,
+    home_team_abbr: g.home_team_abbr,
+    home_team_logo: g.home_team_logo || null,
+    away_team: g.away_team,
+    away_team_abbr: g.away_team_abbr,
+    away_team_logo: g.away_team_logo || null,
+    home_score: g.home_score !== undefined ? g.home_score : null,
+    away_score: g.away_score !== undefined ? g.away_score : null,
+    status: g.status || 'scheduled',
+    status_detail: g.status_detail || null,
+    winner: g.winner || null,
+    home_rank: g.home_rank || null,
+    away_rank: g.away_rank || null,
+    odds_summary: g.odds_summary || null,
+    home_team_id: g.home_team_id || null,
+    away_team_id: g.away_team_id || null,
+  };
+}
+
 // POST /api/admin/select-games  { games: [ {espn_event_id, league, ...}, ... ] }
 // Saves the admin's chosen subset (10-15 games) as the official challenge slate for that week.
 router.post('/select-games', requireAdmin, (req, res) => {
@@ -109,32 +137,7 @@ router.post('/select-games', requireAdmin, (req, res) => {
   `);
 
   const tx = db.transaction((list) => {
-    for (const g of list) {
-      upsert.run({
-        espn_event_id: g.espn_event_id,
-        league: g.league,
-        season_year: g.season_year,
-        week: g.week,
-        start_time: g.start_time,
-        home_team: g.home_team,
-        home_team_abbr: g.home_team_abbr,
-        home_team_logo: g.home_team_logo || null,
-        away_team: g.away_team,
-        away_team_abbr: g.away_team_abbr,
-        away_team_logo: g.away_team_logo || null,
-        home_score: g.home_score !== undefined ? g.home_score : null,
-        away_score: g.away_score !== undefined ? g.away_score : null,
-        status: g.status || 'scheduled',
-        status_detail: g.status_detail || null,
-        winner: g.winner || null,
-        home_rank: g.home_rank || null,
-        away_rank: g.away_rank || null,
-        odds_summary: g.odds_summary || null,
-        home_team_id: g.home_team_id || null,
-        away_team_id: g.away_team_id || null,
-        points: parsePoints(g.points, 1),
-      });
-    }
+    for (const g of list) upsert.run({ ...gameRow(g), points: parsePoints(g.points, 1) });
   });
   tx(games);
 
@@ -259,18 +262,26 @@ router.get('/props/:id/picks', requireAdmin, (req, res) => {
   res.json({ prop, picks: rows });
 });
 
-// POST /api/admin/prop-picks/edit  { prop_id, user_id, answer: 'yes'|'no' }
+// The answers a prop takes: home/away for a spread pick, yes/no otherwise.
+function propAnswers(prop) {
+  return prop.kind === 'spread' ? ['home', 'away'] : ['yes', 'no'];
+}
+
+// POST /api/admin/prop-picks/edit  { prop_id, user_id, answer: 'yes'|'no' (or 'home'|'away' on a spread pick) }
 // Admin override for a prop answer, same rules as /picks/edit: works
 // whether or not the prop has locked, and an already-graded prop re-grades
 // the edited answer on the spot.
 router.post('/prop-picks/edit', requireAdmin, (req, res) => {
   const { prop_id, user_id, answer } = req.body || {};
-  if (!prop_id || !user_id || !['yes', 'no'].includes(answer)) {
-    return res.status(400).json({ error: "prop_id, user_id, and answer ('yes'|'no') are required" });
+  if (!prop_id || !user_id || !answer) {
+    return res.status(400).json({ error: 'prop_id, user_id, and answer are required' });
   }
 
   const prop = db.prepare('SELECT * FROM props WHERE id = ?').get(prop_id);
   if (!prop) return res.status(404).json({ error: 'Prop not found' });
+  if (!propAnswers(prop).includes(answer)) {
+    return res.status(400).json({ error: `answer must be ${propAnswers(prop).map((a) => `'${a}'`).join(' or ')}` });
+  }
 
   const user = db.prepare('SELECT id FROM users WHERE id = ?').get(user_id);
   if (!user) return res.status(404).json({ error: 'User not found' });
@@ -291,20 +302,77 @@ router.post('/prop-picks/edit', requireAdmin, (req, res) => {
   res.json({ ok: true, is_correct: isCorrect });
 });
 
+// A spread pick's game, saved to the games table if it isn't there yet
+// (included = 0, so it doesn't join the regular slate — the score sync still
+// keeps its score up to date). Returns the games row, or null.
+const insertGameIfNew = db.prepare(`
+  INSERT INTO games (
+    espn_event_id, league, season_year, week, start_time,
+    home_team, home_team_abbr, home_team_logo,
+    away_team, away_team_abbr, away_team_logo,
+    home_score, away_score, status, status_detail, winner,
+    home_rank, away_rank, odds_summary, home_team_id, away_team_id, included
+  ) VALUES (@espn_event_id, @league, @season_year, @week, @start_time,
+    @home_team, @home_team_abbr, @home_team_logo,
+    @away_team, @away_team_abbr, @away_team_logo,
+    @home_score, @away_score, @status, @status_detail, @winner,
+    @home_rank, @away_rank, @odds_summary, @home_team_id, @away_team_id, 0)
+  ON CONFLICT(espn_event_id) DO UPDATE SET
+    odds_summary = COALESCE(excluded.odds_summary, games.odds_summary)
+`);
+function spreadGame(game) {
+  if (!game || !game.espn_event_id || !game.home_team_abbr || !game.away_team_abbr || !game.start_time) return null;
+  insertGameIfNew.run(gameRow(game));
+  return db.prepare('SELECT * FROM games WHERE espn_event_id = ?').get(game.espn_event_id);
+}
+
 // POST /api/admin/props  { league, week, season_year, question, locks_at?, points? }
-// Create a free-text yes/no prop question for a given league/week.
+//   or, for a spread pick: { kind: 'spread', league, week, season_year, game, home_line, points? }
+// Creates a free-text yes/no prop question, or a spread pick on one game.
+// `game` is the ESPN event from the admin page's game list; home_line is
+// the home team's half-point line. A line that differs from ESPN's is
+// flagged as an alt line. The pick locks at the game's kickoff.
 router.post('/props', requireAdmin, (req, res) => {
-  const { league, week, season_year, question, locks_at } = req.body || {};
-  if (!league || !week || !season_year || !question || !String(question).trim()) {
+  const { league, week, season_year, locks_at } = req.body || {};
+  const isSpread = req.body && req.body.kind === 'spread';
+  let { question } = req.body || {};
+  if (!league || !week || !season_year || (!isSpread && (!question || !String(question).trim()))) {
     return res.status(400).json({ error: 'league, week, season_year, and question are required' });
   }
   const points = parsePoints(req.body.points, 1);
   if (points === null) return res.status(400).json({ error: POINTS_ERROR });
-  const info = db
-    .prepare(
-      'INSERT INTO props (league, season_year, week, question, locks_at, points) VALUES (?, ?, ?, ?, ?, ?)'
-    )
-    .run(league, season_year, week, String(question).trim(), locks_at || null, points);
+
+  let info;
+  if (isSpread) {
+    const homeLine = Number(req.body.home_line);
+    if (!isValidLine(homeLine)) {
+      return res.status(400).json({ error: 'The line must be a half point, like 3.5 or 7.5' });
+    }
+    const g = req.body.game || {};
+    if (g.league !== league || Number(g.season_year) !== Number(season_year) || Number(g.week) !== Number(week)) {
+      return res.status(400).json({ error: 'Pick a game from this league and week' });
+    }
+    const game = spreadGame(g);
+    if (!game) return res.status(400).json({ error: 'Pick a game for the spread pick' });
+    if (game.status !== 'scheduled' || new Date(game.start_time) <= new Date()) {
+      return res.status(400).json({ error: 'That game has already started' });
+    }
+    const espnLine = homeLineFromOdds(game.odds_summary, game.home_team_abbr, game.away_team_abbr);
+    const altLine = espnLine !== null && espnLine !== homeLine ? 1 : 0;
+    question = spreadQuestion(game, homeLine);
+    info = db
+      .prepare(
+        `INSERT INTO props (league, season_year, week, question, locks_at, points, kind, game_id, home_line, alt_line)
+         VALUES (?, ?, ?, ?, ?, ?, 'spread', ?, ?, ?)`
+      )
+      .run(league, season_year, week, question, game.start_time, points, game.id, homeLine, altLine);
+  } else {
+    info = db
+      .prepare(
+        'INSERT INTO props (league, season_year, week, question, locks_at, points) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      .run(league, season_year, week, String(question).trim(), locks_at || null, points);
+  }
 
   // First prop for this league/week? Let opted-in players know there's
   // something new to pick. notifySlatePosted dedupes on (league,week,'props'),
@@ -329,8 +397,11 @@ router.get('/props', requireAdmin, (req, res) => {
   }
   const props = db
     .prepare(
-      `SELECT p.*, (SELECT COUNT(*) FROM prop_picks pp WHERE pp.prop_id = p.id) AS pick_count
+      `SELECT p.*, (SELECT COUNT(*) FROM prop_picks pp WHERE pp.prop_id = p.id) AS pick_count,
+         g.home_team_abbr, g.away_team_abbr, g.home_team_logo, g.away_team_logo,
+         g.start_time AS game_start, g.status AS game_status, g.home_score, g.away_score
        FROM props p
+       LEFT JOIN games g ON g.id = p.game_id
        WHERE p.league = ? AND p.week = ? AND p.season_year = ? AND p.included = 1
        ORDER BY p.created_at ASC`
     )
@@ -338,17 +409,21 @@ router.get('/props', requireAdmin, (req, res) => {
   res.json({ props });
 });
 
-// POST /api/admin/props/grade  { id, correct_answer: 'yes'|'no' }
+// POST /api/admin/props/grade  { id, correct_answer: 'yes'|'no' (or 'home'|'away' on a spread pick) }
 // Grades every pick submitted on this prop and closes it. Safe to call again
 // on an already-closed prop to change the grade — every pick is re-scored
 // against the new answer, so the leaderboard corrects itself on the next load.
+// Spread picks grade themselves; this is the manual override for them.
 router.post('/props/grade', requireAdmin, (req, res) => {
   const { id, correct_answer } = req.body || {};
-  if (!id || !['yes', 'no'].includes(correct_answer)) {
-    return res.status(400).json({ error: "id and correct_answer ('yes'|'no') are required" });
+  if (!id || !correct_answer) {
+    return res.status(400).json({ error: 'id and correct_answer are required' });
   }
   const prop = db.prepare('SELECT * FROM props WHERE id = ?').get(id);
   if (!prop) return res.status(404).json({ error: 'Prop not found' });
+  if (!propAnswers(prop).includes(correct_answer)) {
+    return res.status(400).json({ error: `correct_answer must be ${propAnswers(prop).map((a) => `'${a}'`).join(' or ')}` });
+  }
 
   const tx = db.transaction(() => {
     db.prepare("UPDATE props SET status = 'closed', correct_answer = ? WHERE id = ?").run(correct_answer, id);
@@ -365,7 +440,8 @@ router.post('/props/grade', requireAdmin, (req, res) => {
 
 // POST /api/admin/props/ungrade  { id }
 // Reverses a grade: reopens the prop and resets every pick's is_correct back
-// to NULL, so it drops out of the leaderboard until it's graded again.
+// to NULL, so it drops out of the leaderboard until it's graded again. A
+// spread pick on a final game is graded again from the score right away.
 router.post('/props/ungrade', requireAdmin, (req, res) => {
   const { id } = req.body || {};
   if (!id) return res.status(400).json({ error: 'id is required' });
@@ -377,6 +453,7 @@ router.post('/props/ungrade', requireAdmin, (req, res) => {
     db.prepare("UPDATE prop_picks SET is_correct = NULL, updated_at = datetime('now') WHERE prop_id = ?").run(id);
   });
   tx();
+  gradeSpreadProps();
 
   res.json({ ok: true });
 });
@@ -389,8 +466,11 @@ router.post('/props/ungrade', requireAdmin, (req, res) => {
 router.post('/props/edit', requireAdmin, (req, res) => {
   const { id, question, locks_at, points } = req.body || {};
   if (!id) return res.status(400).json({ error: 'id is required' });
-  const prop = db.prepare('SELECT id FROM props WHERE id = ?').get(id);
+  const prop = db.prepare('SELECT id, kind FROM props WHERE id = ?').get(id);
   if (!prop) return res.status(404).json({ error: 'Prop not found' });
+  if (prop.kind === 'spread' && (question !== undefined || locks_at !== undefined)) {
+    return res.status(400).json({ error: 'A spread pick’s game and line can’t be changed. Delete it and add a new one.' });
+  }
 
   const fields = [];
   const params = [];

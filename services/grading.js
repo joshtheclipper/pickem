@@ -1,5 +1,45 @@
 const db = require('../db/db');
 const { fetchScoreboard } = require('./espn');
+const { spreadWinner } = require('./spread');
+
+/**
+ * Grades every open spread pick whose game is final: closes the prop with
+ * the side that covered and scores each answer. A prop the admin has
+ * already graded (status 'closed') is left alone, so a manual "Change to"
+ * sticks. Returns how many props were graded.
+ */
+function gradeSpreadProps() {
+  const ready = db
+    .prepare(
+      `SELECT pr.id, pr.home_line, g.home_score, g.away_score
+       FROM props pr JOIN games g ON g.id = pr.game_id
+       WHERE pr.kind = 'spread' AND pr.status = 'open' AND pr.home_line IS NOT NULL
+         AND g.status = 'final' AND g.home_score IS NOT NULL AND g.away_score IS NOT NULL`
+    )
+    .all();
+  const closeProp = db.prepare("UPDATE props SET status = 'closed', correct_answer = ? WHERE id = ?");
+  const scorePicks = db.prepare(
+    "UPDATE prop_picks SET is_correct = (answer = ?), updated_at = datetime('now') WHERE prop_id = ?"
+  );
+  db.transaction(() => {
+    for (const pr of ready) {
+      const covered = spreadWinner(pr.home_score, pr.away_score, pr.home_line);
+      closeProp.run(covered, pr.id);
+      scorePicks.run(covered, pr.id);
+    }
+  })();
+  return ready.length;
+}
+
+// Spread picks lock at kickoff. ESPN sometimes moves a start time after the
+// pick is posted, so keep each open spread pick's lock time on its game's.
+function syncSpreadLockTimes() {
+  db.prepare(
+    `UPDATE props SET locks_at = (SELECT start_time FROM games WHERE games.id = props.game_id)
+     WHERE kind = 'spread' AND status = 'open'
+       AND locks_at IS NOT (SELECT start_time FROM games WHERE games.id = props.game_id)`
+  ).run();
+}
 
 /**
  * Re-fetches scores for all non-final games currently in the DB and grades
@@ -79,7 +119,10 @@ async function syncAndGrade() {
   });
   tx(finalGames);
 
-  return { updatedGames, gradedPicks, checkedGroups: pendingGames.length };
+  syncSpreadLockTimes();
+  const gradedSpreads = gradeSpreadProps();
+
+  return { updatedGames, gradedPicks, gradedSpreads, checkedGroups: pendingGames.length };
 }
 
-module.exports = { syncAndGrade };
+module.exports = { syncAndGrade, gradeSpreadProps };

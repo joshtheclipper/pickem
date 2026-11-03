@@ -4,6 +4,32 @@ const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
 
+// Spread picks lock at kickoff (locks_at tracks the game's start time), and
+// also as soon as ESPN shows the game under way, same as game picks.
+const gameStatusStmt = db.prepare('SELECT status FROM games WHERE id = ?');
+function isPropLocked(prop, now = new Date()) {
+  if (prop.status === 'closed' || (prop.locks_at && new Date(prop.locks_at) <= now)) return true;
+  if (prop.kind === 'spread' && prop.game_id) {
+    const g = gameStatusStmt.get(prop.game_id);
+    if (g && g.status !== 'scheduled') return true;
+  }
+  return false;
+}
+
+function validAnswer(prop, answer) {
+  return (prop.kind === 'spread' ? ['home', 'away'] : ['yes', 'no']).includes(answer);
+}
+
+// The game fields a spread card needs: teams, logos, live score, and the
+// team ids/odds the "View matchup" panel uses.
+const SPREAD_GAME_COLS = [
+  'start_time', 'status', 'status_detail', 'winner', 'home_score', 'away_score',
+  'home_team', 'home_team_abbr', 'home_team_logo', 'home_rank', 'home_team_id',
+  'away_team', 'away_team_abbr', 'away_team_logo', 'away_rank', 'away_team_id',
+  'odds_summary', 'league', 'season_year', 'week',
+];
+const spreadGameStmt = db.prepare(`SELECT id, ${SPREAD_GAME_COLS.join(', ')} FROM games WHERE id = ?`);
+
 // GET /api/props?league=NFL&week=1&year=2026
 router.get('/', requireAuth, (req, res) => {
   const { league, week, year } = req.query;
@@ -28,7 +54,8 @@ router.get('/', requireAuth, (req, res) => {
   const now = new Date();
   const enriched = props.map((p) => ({
     ...p,
-    locked: p.status === 'closed' || (p.locks_at && new Date(p.locks_at) <= now),
+    game: p.kind === 'spread' && p.game_id ? spreadGameStmt.get(p.game_id) || null : null,
+    locked: isPropLocked(p, now),
     my_answer: pickMap[p.id] ? pickMap[p.id].answer : null,
     my_answer_correct: pickMap[p.id] ? pickMap[p.id].is_correct : null,
     my_answer_locked: pickMap[p.id] ? !!pickMap[p.id].locked_in : false,
@@ -39,17 +66,20 @@ router.get('/', requireAuth, (req, res) => {
   res.json({ props: enriched });
 });
 
-// POST /api/props/pick  { prop_id, answer: 'yes'|'no' }
+// POST /api/props/pick  { prop_id, answer: 'yes'|'no' (or 'home'|'away' on a spread pick) }
 router.post('/pick', requireAuth, (req, res) => {
   const { prop_id, answer } = req.body || {};
-  if (!prop_id || !['yes', 'no'].includes(answer)) {
-    return res.status(400).json({ error: "prop_id and answer ('yes'|'no') are required" });
+  if (!prop_id || !answer) {
+    return res.status(400).json({ error: 'prop_id and answer are required' });
   }
 
   const prop = db.prepare('SELECT * FROM props WHERE id = ?').get(prop_id);
   if (!prop) return res.status(404).json({ error: 'Prop not found' });
+  if (!validAnswer(prop, answer)) {
+    return res.status(400).json({ error: prop.kind === 'spread' ? "answer must be 'home' or 'away'" : "answer must be 'yes' or 'no'" });
+  }
 
-  if (prop.status === 'closed' || (prop.locks_at && new Date(prop.locks_at) <= new Date())) {
+  if (isPropLocked(prop)) {
     return res.status(400).json({ error: 'This prop is locked' });
   }
 
@@ -84,7 +114,7 @@ router.delete('/pick', requireAuth, (req, res) => {
   const prop = db.prepare('SELECT * FROM props WHERE id = ?').get(prop_id);
   if (!prop) return res.status(404).json({ error: 'Prop not found' });
 
-  if (prop.status === 'closed' || (prop.locks_at && new Date(prop.locks_at) <= new Date())) {
+  if (isPropLocked(prop)) {
     return res.status(400).json({ error: 'This prop is locked' });
   }
 
@@ -132,7 +162,7 @@ router.get('/:id/picks', requireAuth, (req, res) => {
   const prop = db.prepare('SELECT * FROM props WHERE id = ?').get(req.params.id);
   if (!prop) return res.status(404).json({ error: 'Prop not found' });
 
-  const propLocked = prop.status === 'closed' || (prop.locks_at && new Date(prop.locks_at) <= new Date());
+  const propLocked = isPropLocked(prop);
 
   if (!propLocked) {
     const myAnswer = db
