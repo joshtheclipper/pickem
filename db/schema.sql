@@ -132,7 +132,11 @@ CREATE INDEX IF NOT EXISTS idx_picks_user ON picks(user_id);
 CREATE INDEX IF NOT EXISTS idx_picks_game ON picks(game_id);
 
 -- Free-text yes/no prop questions the admin writes in, e.g.
--- "Will there be a 50+ yard field goal this week?"
+-- "Will there be a 50+ yard field goal this week?" — and spread picks
+-- (kind = 'spread'): pick a side against a fixed line on one game. Spread
+-- picks lock at the game's kickoff (locks_at is kept in step with the
+-- game's start_time by the score sync) and grade themselves from the final
+-- score — see services/grading.js.
 CREATE TABLE IF NOT EXISTS props (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   league TEXT NOT NULL CHECK (league IN ('NFL','NCAAF','NCAAB')),
@@ -141,9 +145,18 @@ CREATE TABLE IF NOT EXISTS props (
   question TEXT NOT NULL,
   locks_at TEXT, -- optional; NULL means it stays open until the admin grades it
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
-  correct_answer TEXT CHECK (correct_answer IN ('yes','no')), -- set when graded
+  correct_answer TEXT CHECK (correct_answer IN ('yes','no','home','away')), -- set when graded; home/away for spreads
   included INTEGER NOT NULL DEFAULT 1,
   points INTEGER NOT NULL DEFAULT 1, -- same as games.points
+  kind TEXT NOT NULL DEFAULT 'prop' CHECK (kind IN ('prop','spread')),
+  -- Spread picks only: the game, and the home team's line (-3.5 = home
+  -- favored by 3.5). Always a half point, so there's no push. Fixed when the
+  -- pick is created; later ESPN line moves don't change it.
+  game_id INTEGER REFERENCES games(id),
+  home_line REAL,
+  -- 1 when the admin set a line different from ESPN's at creation time.
+  -- Players see an ALT LINE badge.
+  alt_line INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -151,7 +164,7 @@ CREATE TABLE IF NOT EXISTS prop_picks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   prop_id INTEGER NOT NULL REFERENCES props(id) ON DELETE CASCADE,
-  answer TEXT NOT NULL CHECK (answer IN ('yes','no')),
+  answer TEXT NOT NULL CHECK (answer IN ('yes','no','home','away')), -- home/away on spread picks
   is_correct INTEGER, -- NULL until graded
   -- Player-initiated "lock in", same pick-to-see mechanic as picks.locked_in
   -- (see routes/games.js) — a player can't view everyone else's answer on a

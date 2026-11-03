@@ -30,6 +30,8 @@
   --wrong: #d93a3f;
   --hot: #ff4d4f;
   --hot-soft: rgba(255, 77, 79, 0.16);
+  --orange: #ff9f2e;
+  --orange-soft: rgba(255, 159, 46, 0.14);
   --cold: #6cb4ff;
   --cold-soft: rgba(108, 180, 255, 0.16);
   --you: #141b12;
@@ -89,6 +91,8 @@
   --red-soft: #fde6e5;
   --hot: #dc2f2c;
   --hot-soft: #fde6e5;
+  --orange: #b85c00;
+  --orange-soft: #fff0dc;
   --cold: #1f6fd1;
   --cold-soft: #e2eefc;
   --you: #f5fce3;
@@ -1076,3 +1080,19 @@ button.admin-edited-badge:focus-visible { outline: 2px solid var(--red); outline
   .mu-opp img { display: none; }
   .mu-rec { font-size: 2rem; }
 }
+
+/* --- Spread pick cards (laid out like .game) --- */
+.spread-meta-right { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.chip.alt-line-chip { color: var(--orange); background: var(--orange-soft); }
+.team-btn .spread-line {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.85rem;
+  line-height: 1.1;
+  margin-top: 2px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.team-btn .spread-line.fav { color: var(--accent-text); }
+.team-btn.picked .spread-line,
+.game.graded-incorrect .team-btn.picked .spread-line { color: inherit; opacity: 0.85; }

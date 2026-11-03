@@ -24,6 +24,10 @@ account required beyond a place to host it.
 - **Prop questions.** Admins can add free-text yes/no questions (e.g. "Will there be a pick-six
   this week?") that score alongside regular picks. Grading is manual since there's no live data
   source for arbitrary questions.
+- **Spread picks.** On the Props tab, an admin can switch to **Spread pick**, choose any upcoming
+  game that week (in the slate or not), and post it against a half-point line. The line fills in
+  from ESPN and can be changed; a changed line shows players an **ALT LINE** badge. Spread picks
+  look like game cards, lock at kickoff, and grade themselves from the final score.
 - **AP Top 25 badges & betting lines.** When ESPN reports a team as ranked or provides a spread /
   over-under, it's shown next to the matchup for context. Grading is always straight-up by winner,
   never against the spread.
@@ -233,9 +237,10 @@ than only editing `schema.sql`.
    available, are shown to help you pick close/notable matchups).
 4. Optionally set **Pts** on a game to make it worth more than 1 point.
 5. **Save selected games** — they show up immediately on everyone's Picks tab.
-6. Optionally, add a **prop question** (with its own point value) for the week from the Props tab.
-7. Scores sync and picks grade automatically. Use **Sync now** for an on-demand refresh, and grade
-   prop questions manually once the answer is known.
+6. Optionally, add a **prop question** or **spread pick** (each with its own point value) for the
+   week from the Props tab.
+7. Scores sync and picks grade automatically, spread picks included. Use **Sync now** for an
+   on-demand refresh, and grade prop questions manually once the answer is known.
 
 You can revisit a week anytime to add more games — already-saved games aren't duplicated.
 
@@ -250,7 +255,9 @@ You can revisit a week anytime to add more games — already-saved games aren't 
   "push") rather than crediting anyone.
 - **Prop questions** are graded manually by an admin — there's no automated data source for
   arbitrary yes/no questions.
-- **Spreads/AP rankings** are shown for context only; grading is always straight-up by winner.
+- **Spreads/AP rankings** are shown for context only on regular game picks, which are always
+  graded straight-up by winner. Only spread picks are graded against a line, and that line is
+  fixed when the pick is posted.
 - **PINs** are hashed with bcrypt before storage, never stored in plain text. That said, this is a
   friend-group app, not a bank — keep PINs simple, but don't reuse a sensitive password as one.
 - **Data** lives in a single SQLite file at `data/pickem.db` (or wherever `DB_PATH` points). Back

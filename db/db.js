@@ -57,15 +57,16 @@ for (const m of migrations) {
   }
 }
 
-// Widen the league CHECK on games/props to allow NCAAB. SQLite can't alter
-// a CHECK constraint, so a table still carrying the old one is rebuilt from
-// its definition in schema.sql: create the new table, copy every row (ids
-// included, so picks keep pointing at the right game/prop), drop the old
-// one, rename. Foreign keys are switched off for the swap — otherwise
-// dropping the old table would cascade-delete every pick on it.
-function rebuildForLeagueCheck(table) {
+// Rebuild a table whose CHECK constraints are older than schema.sql's.
+// SQLite can't alter a CHECK, so a table whose stored definition lacks
+// `marker` is rebuilt from schema.sql: create the new table, copy every row
+// (ids included, so picks keep pointing at the right game/prop), drop the
+// old one, rename. Columns that only exist in the new definition get their
+// defaults. Foreign keys are switched off for the swap — otherwise dropping
+// the old table would cascade-delete every pick on it.
+function rebuildIfMissing(table, marker, why) {
   const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
-  if (!row || row.sql.includes("'NCAAB'")) return;
+  if (!row || row.sql.includes(marker)) return;
 
   const def = schema.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n\\);`));
   if (!def) throw new Error(`schema.sql has no definition for ${table}`);
@@ -85,10 +86,13 @@ function rebuildForLeagueCheck(table) {
   } finally {
     db.pragma('foreign_keys = ON');
   }
-  console.log(`Migrated: rebuilt ${table} to allow NCAAB`);
+  console.log(`Migrated: rebuilt ${table} to ${why}`);
 }
-rebuildForLeagueCheck('games');
-rebuildForLeagueCheck('props');
+rebuildIfMissing('games', "'NCAAB'", 'allow NCAAB');
+// Spread picks: props gains kind/game_id/home_line/alt_line and a wider
+// correct_answer CHECK; prop_picks.answer also accepts home/away.
+rebuildIfMissing('props', "'spread'", 'allow spread picks');
+rebuildIfMissing('prop_picks', "'home','away'", 'allow spread picks');
 db.exec(schema); // recreate the indexes dropped along with the old tables
 
 module.exports = db;
