@@ -122,7 +122,7 @@ async function sendKickoffReminders() {
 
   const games = db
     .prepare(
-      `SELECT id, start_time, home_team_abbr, away_team_abbr
+      `SELECT id, league, start_time, home_team_abbr, away_team_abbr
        FROM games WHERE included = 1 AND status = 'scheduled'`
     )
     .all()
@@ -187,7 +187,7 @@ function buildReminderPayload(games, props) {
   const label = (g) => `${g.away_team_abbr} @ ${g.home_team_abbr}`;
 
   if (games.length === 1 && props.length === 0) {
-    return { ...base, title: `${label(games[0])} kicks off in under an hour`, body: "You haven't made a pick yet." };
+    return { ...base, title: `${label(games[0])} ${games[0].league === 'NCAAB' ? 'tips' : 'kicks'} off in under an hour`, body: "You haven't made a pick yet." };
   }
   if (games.length === 0 && props.length === 1) {
     return { ...base, title: 'A prop locks in under an hour', body: "You haven't answered it yet." };

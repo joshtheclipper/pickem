@@ -229,6 +229,15 @@ a { color: var(--accent-text); }
   text-transform: uppercase;
   min-width: 70px;
   text-align: center;
+  line-height: 1.1;
+}
+.week-nav span small {
+  display: block;
+  font-family: var(--font-body, inherit);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--dim);
 }
 .week-nav button {
   width: 40px; height: 40px;
@@ -354,7 +363,7 @@ a { color: var(--accent-text); }
   color: var(--text);
 }
 .game.game-final .team-btn.correct-pick.picked:disabled,
-.prop.graded .prop-btn.correct-pick.picked:disabled { box-shadow: none; border-color: var(--accent-border); color: var(--on-accent); }
+.prop.graded .prop-btn.correct-pick.picked:disabled { color: var(--on-accent); }
 .team-btn img { width: 30px; height: 30px; object-fit: contain; flex-shrink: 0; }
 /* Top 25 rank sits in small type above the team name, so the name gets the
    button's full width. index.html's fitTeamNames() shrinks a name that
@@ -459,6 +468,13 @@ a { color: var(--accent-text); }
 .prop-status .status-final { color: var(--dim); border: 1px solid var(--line2); }
 .prop-pick-locked-badge { color: var(--dim); }
 
+/* "3 pts" badge on games/props worth more than 1 point */
+.pts-chip {
+  display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 999px;
+  font-size: 0.66rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--accent-text); background: var(--accent-soft); vertical-align: 1px; white-space: nowrap;
+}
+
 /* --- Admin prop composer --- */
 .prop-form {
   background: var(--surface);
@@ -537,7 +553,9 @@ a { color: var(--accent-text); }
 }
 .winner-label svg { color: var(--accent-text); }
 .winner-name { font-weight: 800; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.winner-score { margin-left: auto; font-size: 1.65rem; color: var(--accent-text); white-space: nowrap; }
+.winner-score { margin-left: auto; font-size: 1.65rem; color: var(--accent-text); white-space: nowrap; text-align: right; line-height: 1.05; }
+.winner-score small { font-size: 0.8rem; }
+.winner-score-sub { font-size: 0.75rem; font-weight: 700; color: var(--dim); }
 
 .podium {
   display: grid;
@@ -582,6 +600,7 @@ a { color: var(--accent-text); }
 .board-row .you-tag { font-size: 0.62rem; font-weight: 800; color: var(--accent-text); letter-spacing: 0.06em; }
 .board-row .sub { color: var(--dim); font-size: 0.75rem; font-weight: 600; }
 .board-row .pts { font-family: var(--font-display); font-weight: 700; font-size: 1.75rem; text-align: right; }
+.board-row .pts small { font-size: 0.7rem; color: var(--dim); margin-left: 3px; }
 .acc-bar { height: 5px; border-radius: 3px; background: var(--line); margin-top: 6px; overflow: hidden; }
 .acc-bar > div { height: 100%; background: var(--accent); border-radius: 3px; }
 :root[data-theme="light"] .acc-bar > div { background: #9fd11a; }
@@ -1026,6 +1045,7 @@ button.admin-edited-badge:focus-visible { outline: 2px solid var(--red); outline
   font-variant-numeric: tabular-nums;
 }
 .spread-chip.fav { color: var(--accent-text); background: var(--accent-soft); border-color: transparent; }
+.mu-noline { padding: 8px 12px; border-top: 1px solid var(--line); font-size: 0.72rem; font-weight: 600; color: var(--dim); text-align: center; }
 .mu-standing { font-size: 0.72rem; font-weight: 600; color: var(--dim); margin-top: 4px; }
 .mu-games { list-style: none; margin: 0; padding: 0; }
 .mu-games li {

@@ -45,6 +45,8 @@ const migrations = [
   { table: 'prop_picks', column: 'admin_edited_at', ddl: 'ALTER TABLE prop_picks ADD COLUMN admin_edited_at TEXT' },
   { table: 'users', column: 'notify_slate', ddl: 'ALTER TABLE users ADD COLUMN notify_slate INTEGER NOT NULL DEFAULT 0' },
   { table: 'users', column: 'notify_kickoff', ddl: 'ALTER TABLE users ADD COLUMN notify_kickoff INTEGER NOT NULL DEFAULT 0' },
+  { table: 'games', column: 'points', ddl: 'ALTER TABLE games ADD COLUMN points INTEGER NOT NULL DEFAULT 1' },
+  { table: 'props', column: 'points', ddl: 'ALTER TABLE props ADD COLUMN points INTEGER NOT NULL DEFAULT 1' },
   { table: 'users', column: 'theme', ddl: "ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'dark' CHECK (theme IN ('dark','light','system'))" },
 ];
 for (const m of migrations) {
@@ -54,5 +56,39 @@ for (const m of migrations) {
     console.log(`Migrated: added ${m.table}.${m.column}`);
   }
 }
+
+// Widen the league CHECK on games/props to allow NCAAB. SQLite can't alter
+// a CHECK constraint, so a table still carrying the old one is rebuilt from
+// its definition in schema.sql: create the new table, copy every row (ids
+// included, so picks keep pointing at the right game/prop), drop the old
+// one, rename. Foreign keys are switched off for the swap — otherwise
+// dropping the old table would cascade-delete every pick on it.
+function rebuildForLeagueCheck(table) {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+  if (!row || row.sql.includes("'NCAAB'")) return;
+
+  const def = schema.match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n\\);`));
+  if (!def) throw new Error(`schema.sql has no definition for ${table}`);
+  const tmp = `${table}_rebuild`;
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name).join(', ');
+
+  db.pragma('foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      db.exec(def[0].replace(`CREATE TABLE IF NOT EXISTS ${table}`, `CREATE TABLE ${tmp}`));
+      db.exec(`INSERT INTO ${tmp} (${cols}) SELECT ${cols} FROM ${table}`);
+      db.exec(`DROP TABLE ${table}`);
+      db.exec(`ALTER TABLE ${tmp} RENAME TO ${table}`);
+      const broken = db.pragma('foreign_key_check');
+      if (broken.length) throw new Error(`foreign key check failed after rebuilding ${table}`);
+    })();
+  } finally {
+    db.pragma('foreign_keys = ON');
+  }
+  console.log(`Migrated: rebuilt ${table} to allow NCAAB`);
+}
+rebuildForLeagueCheck('games');
+rebuildForLeagueCheck('props');
+db.exec(schema); // recreate the indexes dropped along with the old tables
 
 module.exports = db;

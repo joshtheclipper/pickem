@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db/db');
 const { requireAuth } = require('../middleware/auth');
-const { fetchCurrentWeek, fetchScoreboard, fetchTeamSchedule } = require('../services/espn');
+const { fetchCurrentWeek, fetchScoreboard, fetchTeamSchedule, ncaabSeasonYearFor } = require('../services/espn');
 
 const router = express.Router();
 
@@ -213,15 +213,18 @@ router.get('/:id/matchup', requireAuth, async (req, res) => {
 //                 the last one — the next slate to build — instead of
 //                 parking on a finished week.
 // Both null for a league we can't place at all; the client then falls back
-// to its date estimate.
+// to its date estimate. `year` is the football season year; NCAAB works out
+// its own (a basketball season runs Nov-Mar and is labeled by its start
+// year), and every league's year comes back in `years`.
 router.get('/current-week', requireAuth, async (req, res) => {
-  const year = Number(req.query.year) || new Date().getFullYear();
+  const footballYear = Number(req.query.year) || new Date().getFullYear();
   const GRACE_MS = 6 * 60 * 60 * 1000;
   const now = Date.now();
   const weeks = {};
   const admin_weeks = {};
+  const years = {};
 
-  const leagues = ['NFL', 'NCAAF'];
+  const leagues = ['NFL', 'NCAAF', 'NCAAB'];
   // Both ESPN lookups (cached, but the first hit after a restart is a real
   // request) run up front in parallel — this endpoint is on the Picks-page
   // render path.
@@ -230,6 +233,8 @@ router.get('/current-week', requireAuth, async (req, res) => {
   );
 
   for (const league of leagues) {
+    const year = league === 'NCAAB' ? ncaabSeasonYearFor() : footballYear;
+    years[league] = year;
     const rows = db
       .prepare(
         `SELECT week, MAX(start_time) AS last_start
@@ -266,7 +271,7 @@ router.get('/current-week', requireAuth, async (req, res) => {
     admin_weeks[league] = active ? active.week : rows[rows.length - 1].week + 1;
   }
 
-  res.json({ weeks, admin_weeks });
+  res.json({ weeks, admin_weeks, years });
 });
 
 // GET /api/games/weeks - distinct league/week/year combos available, for nav

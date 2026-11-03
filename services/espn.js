@@ -4,7 +4,108 @@
 const LEAGUE_PATHS = {
   NFL: 'football/nfl',
   NCAAF: 'football/college-football',
+  NCAAB: 'basketball/mens-college-basketball',
 };
+
+// --- NCAA basketball weeks ---
+// ESPN's college basketball feed has no week numbers, only dates, so we
+// number our own: weeks run Monday-Sunday (US Eastern dates, the same
+// calendar ESPN's ?dates= param uses), and Week 1 starts on the first
+// Monday of November — the usual opening day. A season is labeled by the
+// year it tips off (the 2026-27 season is "2026"), like football; ESPN
+// itself calls that season 2027.
+const NCAAB_MAX_WEEK = 22; // comfortably past Selection Sunday
+
+// Week 1's Monday for a season, as a UTC-midnight Date standing in for an
+// Eastern calendar date.
+function ncaabSeasonStart(seasonYear) {
+  const nov1 = new Date(Date.UTC(seasonYear, 10, 1));
+  const offset = (8 - nov1.getUTCDay()) % 7; // days until Monday (0 if Nov 1 is one)
+  return new Date(Date.UTC(seasonYear, 10, 1 + offset));
+}
+
+// The 7 ESPN date strings (YYYYMMDD) for a given season/week.
+function ncaabWeekDates(seasonYear, week) {
+  const start = ncaabSeasonStart(seasonYear);
+  const out = [];
+  for (let i = 0; i < 7; i += 1) {
+    const d = new Date(start.getTime() + ((week - 1) * 7 + i) * 86400000);
+    out.push(d.toISOString().slice(0, 10).replace(/-/g, ''));
+  }
+  return out;
+}
+
+// Today's Eastern calendar date as a UTC-midnight Date.
+function easternToday(nowMs = Date.now()) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric',
+  }).formatToParts(new Date(nowMs));
+  const get = (t) => Number(parts.find((p) => p.type === t).value);
+  return new Date(Date.UTC(get('year'), get('month') - 1, get('day')));
+}
+
+// Season a date falls in: tipoff is in November, so Jan-Jul belong to the
+// season that started the previous fall.
+function ncaabSeasonYearFor(nowMs = Date.now()) {
+  const today = easternToday(nowMs);
+  return today.getUTCMonth() <= 6 ? today.getUTCFullYear() - 1 : today.getUTCFullYear();
+}
+
+// The week today falls in for a season, or null outside the regular season.
+function ncaabWeekFor(seasonYear, nowMs = Date.now()) {
+  const days = Math.floor((easternToday(nowMs) - ncaabSeasonStart(seasonYear)) / 86400000);
+  const week = Math.floor(days / 7) + 1;
+  return days >= 0 && week <= NCAAB_MAX_WEEK ? week : null;
+}
+
+async function fetchJson(url, what) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`ESPN API error (${res.status}) for ${what}`);
+  return res.json();
+}
+
+// One of our NCAAB weeks = 7 daily scoreboards (the feed won't take a date
+// range). groups=50 is Division I. Postseason games (season.type 3 — the
+// NCAA tournament, NIT, etc.) are left out: this is regular season only.
+async function fetchNcaabWeek(week, year) {
+  const path = LEAGUE_PATHS.NCAAB;
+  const days = await Promise.all(
+    ncaabWeekDates(year, week).map((date) => {
+      const params = new URLSearchParams({ dates: date, groups: '50', limit: '500' });
+      return fetchJson(
+        `https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?${params.toString()}`,
+        `NCAAB ${date}`
+      );
+    })
+  );
+  const seen = new Set();
+  const events = [];
+  for (const data of days) {
+    for (const ev of data.events || []) {
+      if (seen.has(ev.id)) continue;
+      if (ev.season && Number(ev.season.type) === 3) continue;
+      seen.add(ev.id);
+      events.push(normalizeEvent(ev, 'NCAAB', year, week));
+    }
+  }
+  events.sort((a, b) => new Date(a.start_time) - new Date(b.start_time));
+  return events;
+}
+
+/**
+ * Division I conferences for the admin's conference filter:
+ * [{ id, name, short }], sorted by short name.
+ */
+async function fetchNcaabConferences() {
+  const data = await fetchJson(
+    `https://site.api.espn.com/apis/site/v2/sports/${LEAGUE_PATHS.NCAAB}/scoreboard/conferences?groups=50`,
+    'NCAAB conferences'
+  );
+  return (data.conferences || [])
+    .filter((c) => c.parentGroupId === '50')
+    .map((c) => ({ id: String(c.groupId), name: c.name, short: c.shortName || c.name }))
+    .sort((a, b) => a.short.localeCompare(b.short));
+}
 
 /**
  * Fetch the scoreboard for a given league/week/year.
@@ -16,6 +117,7 @@ const LEAGUE_PATHS = {
 async function fetchScoreboard(league, week, year, seasontype = 2) {
   const path = LEAGUE_PATHS[league];
   if (!path) throw new Error(`Unknown league: ${league}`);
+  if (league === 'NCAAB') return fetchNcaabWeek(Number(week), Number(year));
 
   const params = new URLSearchParams({
     week: String(week),
@@ -50,6 +152,11 @@ async function fetchScoreboard(league, week, year, seasontype = 2) {
 async function fetchCurrentWeek(league) {
   const path = LEAGUE_PATHS[league];
   if (!path) throw new Error(`Unknown league: ${league}`);
+  if (league === 'NCAAB') {
+    // Our own week numbering, so this is just date math.
+    const year = ncaabSeasonYearFor();
+    return { week: ncaabWeekFor(year), seasontype: 2, year };
+  }
 
   const params = new URLSearchParams();
   if (league === 'NCAAF') params.set('groups', '80');
@@ -162,6 +269,10 @@ function normalizeEvent(ev, league, seasonYear, week) {
     away_team_abbr: (away.team && away.team.abbreviation) || '',
     away_team_logo: away.team && away.team.logo,
     away_team_id: (away.team && away.team.id) || null,
+    // ESPN conference ids, for the admin's NCAAB conference filter. Not
+    // stored — only used while building the slate.
+    home_conf_id: (home.team && home.team.conferenceId) || null,
+    away_conf_id: (away.team && away.team.conferenceId) || null,
     home_score: home.score !== undefined ? Number(home.score) : null,
     away_score: away.score !== undefined ? Number(away.score) : null,
     status,
@@ -188,7 +299,9 @@ async function fetchTeamSchedule(league, teamId, year) {
   const path = LEAGUE_PATHS[league];
   if (!path) throw new Error(`Unknown league: ${league}`);
 
-  const params = new URLSearchParams({ season: String(year), seasontype: '2' });
+  // ESPN labels a basketball season by the year it ends; we use the year it starts.
+  const espnSeason = league === 'NCAAB' ? Number(year) + 1 : year;
+  const params = new URLSearchParams({ season: String(espnSeason), seasontype: '2' });
   const url = `https://site.api.espn.com/apis/site/v2/sports/${path}/teams/${encodeURIComponent(teamId)}/schedule?${params.toString()}`;
 
   const res = await fetch(url);
@@ -240,4 +353,12 @@ async function fetchTeamSchedule(league, teamId, year) {
   };
 }
 
-module.exports = { fetchScoreboard, fetchCurrentWeek, fetchTeamSchedule, normalizeEvent };
+module.exports = {
+  fetchScoreboard,
+  fetchCurrentWeek,
+  fetchTeamSchedule,
+  fetchNcaabConferences,
+  normalizeEvent,
+  ncaabSeasonYearFor,
+  ncaabWeekFor,
+};

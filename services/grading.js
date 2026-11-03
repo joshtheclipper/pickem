@@ -25,7 +25,9 @@ async function syncAndGrade() {
 
     const updateStmt = db.prepare(`
       UPDATE games SET home_score = ?, away_score = ?, status = ?, status_detail = ?, winner = ?,
-        home_rank = ?, away_rank = ?, odds_summary = ?,
+        home_rank = ?, away_rank = ?,
+        -- ESPN drops the line once a game tips off; keep the last one we saw.
+        odds_summary = COALESCE(?, odds_summary),
         home_team_id = COALESCE(?, home_team_id), away_team_id = COALESCE(?, away_team_id)
       WHERE espn_event_id = ? AND league = ? AND season_year = ?
     `);
