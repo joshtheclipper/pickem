@@ -354,7 +354,7 @@ a { color: var(--accent-text); }
   color: var(--text);
 }
 .game.game-final .team-btn.correct-pick.picked:disabled,
-.prop.graded .prop-btn.correct-pick.picked:disabled { box-shadow: none; border-color: var(--accent-border); color: var(--on-accent); }
+.prop.graded .prop-btn.correct-pick.picked:disabled { color: var(--on-accent); }
 .team-btn img { width: 30px; height: 30px; object-fit: contain; flex-shrink: 0; }
 /* Top 25 rank sits in small type above the team name, so the name gets the
    button's full width. index.html's fitTeamNames() shrinks a name that
