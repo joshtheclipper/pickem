@@ -108,20 +108,63 @@ function adminEditedBadgeHtml(editedAt, inline = false) {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
 })();
 
-function currentSeasonYear() {
+// The season a league is in right now. NFL/NCAAF seasons straddle the new
+// year — a game played in Jan/Feb (playoffs, bowls) still belongs to the
+// season that kicked off the previous August, so it keeps the earlier
+// calendar year. College basketball runs Nov-Mar and is labeled the same
+// way, by the year it tips off, so Jan-Jul belong to the previous year.
+function currentSeasonYear(league) {
   const now = new Date();
-  // NFL/NCAAF seasons straddle the new year — a game played in Jan/Feb
-  // (playoffs, bowls) still belongs to the season that kicked off the
-  // previous August, so it keeps the earlier calendar year.
-  return now.getMonth() <= 1 ? now.getFullYear() - 1 : now.getFullYear();
+  const lastMonthOfPrevSeason = league === 'NCAAB' ? 6 : 1;
+  return now.getMonth() <= lastMonthOfPrevSeason ? now.getFullYear() - 1 : now.getFullYear();
+}
+
+// NCAAB has no ESPN week numbers, so the app numbers its own: Monday-Sunday
+// weeks, Week 1 starting on the first Monday of November (opening day).
+// Must match services/espn.js. Returns UTC-midnight Dates for that week's
+// Monday and Sunday, standing in for (Eastern) calendar dates.
+const NCAAB_MAX_WEEK = 22;
+function ncaabWeekDays(seasonYear, week) {
+  const nov1 = new Date(Date.UTC(seasonYear, 10, 1));
+  const firstMonday = 1 + ((8 - nov1.getUTCDay()) % 7);
+  const start = new Date(Date.UTC(seasonYear, 10, firstMonday + (week - 1) * 7));
+  const end = new Date(start.getTime() + 6 * 86400000);
+  return { start, end };
+}
+
+// "Nov 16–22" / "Dec 28–Jan 3" for an NCAAB week; '' for other leagues.
+function weekDates(league, seasonYear, week) {
+  if (league !== 'NCAAB') return '';
+  const { start, end } = ncaabWeekDays(seasonYear, week);
+  const md = (d, withMonth) => d.toLocaleDateString(undefined, withMonth ? { month: 'short', day: 'numeric', timeZone: 'UTC' } : { day: 'numeric', timeZone: 'UTC' });
+  const sameMonth = start.getUTCMonth() === end.getUTCMonth();
+  return `${md(start, true)}–${md(end, !sameMonth)}`;
+}
+
+// "Week 3", plus the dates for NCAAB: "Week 3 (Nov 16–22)". For messages.
+function weekText(league, seasonYear, week) {
+  const dates = weekDates(league, seasonYear, week);
+  return dates ? `Week ${week} (${dates})` : `Week ${week}`;
+}
+
+// The week-nav label: NCAAB's dates go on a small second line.
+function weekLabelHtml(league, seasonYear, week) {
+  const dates = weekDates(league, seasonYear, week);
+  return `Week ${week}${dates ? `<small>${dates}</small>` : ''}`;
 }
 
 // A rough date-only week estimate, used only as a fallback when the server
 // can't derive the current week from the actual schedule (e.g. no games
 // entered yet). The real default comes from GET /api/games/current-week.
 // Admin/users can still navigate to any week manually.
-function estimateCurrentWeek() {
+function estimateCurrentWeek(league) {
   const now = new Date();
+  if (league === 'NCAAB') {
+    const { start } = ncaabWeekDays(currentSeasonYear('NCAAB'), 1);
+    const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    const week = Math.floor((today - start.getTime()) / (7 * 86400000)) + 1;
+    return Math.max(1, Math.min(NCAAB_MAX_WEEK, week));
+  }
   const seasonStart = new Date(currentSeasonYear(), 8, 1); // Sept 1
   if (now < seasonStart) return 1;
   const diffDays = Math.floor((now - seasonStart) / 86400000);

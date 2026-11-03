@@ -2,7 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const db = require('../db/db');
 const { requireAdmin } = require('../middleware/auth');
-const { fetchScoreboard } = require('../services/espn');
+const { fetchScoreboard, fetchNcaabConferences } = require('../services/espn');
 const { syncAndGrade } = require('../services/grading');
 const push = require('../services/push');
 
@@ -29,7 +29,7 @@ router.get('/fetch-games', requireAdmin, async (req, res) => {
     const events = await fetchScoreboard(league, Number(week), Number(year));
     // Mark which ones are already saved/included in our DB.
     const existing = db
-      .prepare('SELECT espn_event_id, included, points FROM games WHERE league = ? AND week = ? AND season_year = ?')
+      .prepare('SELECT espn_event_id, included, points, odds_summary FROM games WHERE league = ? AND week = ? AND season_year = ?')
       .all(league, week, year);
     const existingMap = Object.fromEntries(existing.map((e) => [e.espn_event_id, e]));
 
@@ -40,12 +40,33 @@ router.get('/fetch-games', requireAdmin, async (req, res) => {
         already_saved: !!saved,
         included: saved ? !!saved.included : false,
         points: saved ? saved.points : 1,
+        // ESPN drops a game's line once it starts; fall back to the saved one.
+        odds_summary: ev.odds_summary || (saved && saved.odds_summary) || null,
       };
     });
     res.json({ games: result });
   } catch (err) {
     res.status(502).json({ error: err.message });
   }
+});
+
+// GET /api/admin/conferences - NCAAB Division I conferences for the Games
+// tab's conference filter. The list barely changes, so it's cached for a
+// day (a failed fetch is retried after a few minutes).
+let conferenceCache = null; // { at, list }
+router.get('/conferences', requireAdmin, async (req, res) => {
+  const ttl = conferenceCache && conferenceCache.list ? 24 * 60 * 60 * 1000 : 3 * 60 * 1000;
+  if (!conferenceCache || Date.now() - conferenceCache.at >= ttl) {
+    let list = null;
+    try {
+      list = await fetchNcaabConferences();
+    } catch (err) {
+      console.error('conferences: ESPN lookup failed:', err.message);
+    }
+    conferenceCache = { at: Date.now(), list: list || (conferenceCache && conferenceCache.list) || null };
+  }
+  if (!conferenceCache.list) return res.status(502).json({ error: 'Couldn’t load conferences from ESPN' });
+  res.json({ conferences: conferenceCache.list });
 });
 
 // POST /api/admin/select-games  { games: [ {espn_event_id, league, ...}, ... ] }
@@ -80,7 +101,7 @@ router.post('/select-games', requireAdmin, (req, res) => {
       winner = excluded.winner,
       home_rank = excluded.home_rank,
       away_rank = excluded.away_rank,
-      odds_summary = excluded.odds_summary,
+      odds_summary = COALESCE(excluded.odds_summary, games.odds_summary),
       home_team_id = COALESCE(excluded.home_team_id, games.home_team_id),
       away_team_id = COALESCE(excluded.away_team_id, games.away_team_id),
       points = excluded.points,

@@ -229,6 +229,15 @@ a { color: var(--accent-text); }
   text-transform: uppercase;
   min-width: 70px;
   text-align: center;
+  line-height: 1.1;
+}
+.week-nav span small {
+  display: block;
+  font-family: var(--font-body, inherit);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--dim);
 }
 .week-nav button {
   width: 40px; height: 40px;
@@ -1036,6 +1045,7 @@ button.admin-edited-badge:focus-visible { outline: 2px solid var(--red); outline
   font-variant-numeric: tabular-nums;
 }
 .spread-chip.fav { color: var(--accent-text); background: var(--accent-soft); border-color: transparent; }
+.mu-noline { padding: 8px 12px; border-top: 1px solid var(--line); font-size: 0.72rem; font-weight: 600; color: var(--dim); text-align: center; }
 .mu-standing { font-size: 0.72rem; font-weight: 600; color: var(--dim); margin-top: 4px; }
 .mu-games { list-style: none; margin: 0; padding: 0; }
 .mu-games li {

@@ -149,3 +149,38 @@
 .admin-prop-item .pts-input { margin-bottom: 10px; }
 .pts-input .pts-note { color: var(--accent-text); text-transform: none; letter-spacing: 0; }
 .prop-form-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+
+/* --- NCAAB game filters (Games tab) --- */
+.game-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.ncaab-filters { display: contents; }
+.ncaab-filters[hidden] { display: none; }
+.filter-search {
+  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 260px;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 0.85rem;
+  background: var(--surface2);
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  color: var(--text);
+}
+.filter-search:focus { outline: none; border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-soft); }
+.filter-toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.filter-toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+.filter-conf { display: inline-flex; align-items: center; gap: 8px; }
+.filter-conf select { width: auto; max-width: 180px; height: 36px; padding: 0 10px; font-size: 0.85rem; }
+.filter-count { color: var(--chalk-dim); font-size: 0.78rem; margin-left: auto; }

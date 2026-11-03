@@ -1,7 +1,7 @@
 {
   "name": "pickem-app",
   "version": "1.0.0",
-  "description": "NFL & NCAAF Pick'em Challenge - weekly picks, auto-grading, leaderboard",
+  "description": "NFL, NCAAF & NCAAB Pick'em Challenge - weekly picks, auto-grading, leaderboard",
   "main": "server.js",
   "type": "commonjs",
   "scripts": {

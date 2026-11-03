@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS kickoff_reminders (
 CREATE TABLE IF NOT EXISTS games (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   espn_event_id TEXT NOT NULL,
-  league TEXT NOT NULL CHECK (league IN ('NFL','NCAAF')),
+  league TEXT NOT NULL CHECK (league IN ('NFL','NCAAF','NCAAB')),
   season_year INTEGER NOT NULL,
   week INTEGER NOT NULL,
   start_time TEXT NOT NULL,
@@ -135,7 +135,7 @@ CREATE INDEX IF NOT EXISTS idx_picks_game ON picks(game_id);
 -- "Will there be a 50+ yard field goal this week?"
 CREATE TABLE IF NOT EXISTS props (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  league TEXT NOT NULL CHECK (league IN ('NFL','NCAAF')),
+  league TEXT NOT NULL CHECK (league IN ('NFL','NCAAF','NCAAB')),
   season_year INTEGER NOT NULL,
   week INTEGER NOT NULL,
   question TEXT NOT NULL,

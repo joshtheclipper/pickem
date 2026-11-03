@@ -11,7 +11,7 @@
      every navigation between pages flashes white while that chain resolves. -->
 <script src="/js/theme.js"></script>
 <style>html{background:#0a0d10}html[data-theme=light]{background:#eef1f4}</style>
-<link rel="stylesheet" href="/css/style.css?v=2026-11-03">
+<link rel="stylesheet" href="/css/style.css?v=2026-11-03c">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -37,6 +37,7 @@
         <div class="seg">
           <button class="league-tab active" data-league="NFL">NFL</button>
           <button class="league-tab" data-league="NCAAF">NCAAF</button>
+          <button class="league-tab" data-league="NCAAB">NCAAB</button>
         </div>
         <div class="week-nav">
           <button id="weekDown" aria-label="Previous week">‹</button>
@@ -56,6 +57,7 @@
           <button class="league-tab active" data-scope="overall">Overall</button>
           <button class="league-tab" data-scope="NFL">NFL</button>
           <button class="league-tab" data-scope="NCAAF">NCAAF</button>
+          <button class="league-tab" data-scope="NCAAB">NCAAB</button>
         </div>
       </div>
       <div id="boardList"></div>
@@ -87,11 +89,15 @@
     <button class="btn" id="lockPicksBtn">Lock in</button>
   </div>
 
-  <script src="/js/api.js?v=2026-10-28"></script>
+  <script src="/js/api.js?v=2026-11-03"></script>
   <script src="/js/installPrompt.js"></script>
   <script>
     let league = 'NFL';
-    let year = currentSeasonYear();
+    // Each league has its own season year: basketball's 2026 season runs
+    // into March 2027, so it isn't always the football year. The server's
+    // current-week answer overwrites these.
+    const yearByLeague = { NFL: currentSeasonYear(), NCAAF: currentSeasonYear(), NCAAB: currentSeasonYear('NCAAB') };
+    let year = yearByLeague[league];
     // Each league gets its own remembered week, so switching NFL<->NCAAF
     // doesn't drag the other league's week number along. Seeded with the
     // date-based estimate, then overwritten per league by the server's
@@ -99,7 +105,7 @@
     // The week arrows mutate `week` only, not this map — the league-switch
     // handler captures the live `week` into the map right before switching,
     // so the map only needs to be right at that moment.
-    const weekByLeague = { NFL: estimateCurrentWeek(), NCAAF: estimateCurrentWeek() };
+    const weekByLeague = { NFL: estimateCurrentWeek(), NCAAF: estimateCurrentWeek(), NCAAB: estimateCurrentWeek('NCAAB') };
     let week = weekByLeague[league];
     let boardScope = 'overall';
     let me = null; // the signed-in player, for highlighting their leaderboard row
@@ -136,13 +142,14 @@
     // request fails or a league has no games yet.
     async function resolveCurrentWeeks() {
       try {
-        const { weeks } = await api.get(`/api/games/current-week?year=${year}`);
+        const { weeks, years } = await api.get(`/api/games/current-week?year=${yearByLeague.NFL}`);
+        if (years) Object.assign(yearByLeague, years);
         if (weeks) {
-          if (weeks.NFL) weekByLeague.NFL = weeks.NFL;
-          if (weeks.NCAAF) weekByLeague.NCAAF = weeks.NCAAF;
-          week = weekByLeague[league];
-          weekLabel.textContent = `Week ${week}`;
+          for (const lg of Object.keys(weekByLeague)) if (weeks[lg]) weekByLeague[lg] = weeks[lg];
         }
+        year = yearByLeague[league];
+        week = weekByLeague[league];
+        weekLabel.innerHTML = weekLabelHtml(league, year, week);
       } catch (e) {
         /* keep the date-based fallback */
       }
@@ -208,6 +215,7 @@
         btn.classList.add('active');
         weekByLeague[league] = week; // remember where this league was left
         league = btn.dataset.league;
+        year = yearByLeague[league];
         week = weekByLeague[league]; // and jump to the other league's week
         loadGames();
       });
@@ -220,7 +228,7 @@
     // list in place without flashing the "Loading…" placeholder or wiping
     // the props section.
     async function loadGames(silent = false) {
-      weekLabel.textContent = `Week ${week}`;
+      weekLabel.innerHTML = weekLabelHtml(league, year, week);
       if (!silent) {
         gamesList.innerHTML = '<div class="empty">Loading…</div>';
         picksMsg.innerHTML = '';
@@ -234,7 +242,7 @@
         currentGames = games;
         updateLockBar();
         if (games.length === 0) {
-          gamesList.innerHTML = `<div class="empty">No games selected yet for ${league} Week ${week}.<br>Check back once the admin sets the slate.</div>`;
+          gamesList.innerHTML = `<div class="empty">No games selected yet for ${league} ${weekText(league, year, week)}.<br>Check back once the admin sets the slate.</div>`;
           return;
         }
         gamesList.innerHTML = `<div class="section-label">Games · ${games.length}</div>`;
@@ -730,7 +738,11 @@
             ${rows}
           </div>`;
       };
-      return `<div class="mu-cols">${col('away', data.away)}${col('home', data.home)}</div>`;
+      // College basketball lines usually aren't posted until about a day out.
+      const noLine = !spreads && g.status === 'scheduled'
+        ? '<div class="mu-noline">No line posted yet — spreads usually appear the day before the game.</div>'
+        : '';
+      return `<div class="mu-cols">${col('away', data.away)}${col('home', data.home)}</div>${noLine}`;
     }
 
     // Optimistically updates just the one game row instead of reloading the

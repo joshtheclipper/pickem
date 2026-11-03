@@ -1,6 +1,6 @@
 # Pick'em Challenge
 
-A self-hosted weekly pick'em app for NFL and NCAAF. Pick winners on a set of admin-chosen games
+A self-hosted weekly pick'em app for NFL, NCAAF and NCAA men's basketball (NCAAB). Pick winners on a set of admin-chosen games
 each week, get auto-graded from live scores, and track everyone on a leaderboard — plus prop
 questions, AP Top 25 badges, and betting lines for context.
 
@@ -9,12 +9,18 @@ account required beyond a place to host it.
 
 ## Features
 
-- **Weekly picks for NFL and NCAAF.** An admin selects ~10–15 games per league per week; everyone
-  picks a winner for each. Picks lock automatically at kickoff.
+- **Weekly picks for NFL, NCAAF and NCAAB.** An admin selects ~10–15 games per league per week;
+  everyone picks a winner for each. Picks lock automatically at kickoff.
+- **NCAA basketball weeks.** ESPN has no week numbers for college basketball, so the app numbers
+  its own: Monday–Sunday weeks, Week 1 starting on the first Monday of November. A season is
+  labeled by the year it tips off (2026–27 is "2026"). Regular season only. The admin's Games tab
+  narrows the 400+ Division I games a week by team search, Top 25 and conference.
+- **Point values.** Each game and prop is worth 1 point by default; the admin can set any whole
+  number from 1 to 100. Changing a value after grading re-scores the standings immediately.
 - **Auto-grading.** Scores sync from ESPN's public scoreboard feed every 15 minutes and correct
   picks are graded automatically — no manual score entry. A "Sync now" button is also available
   for on-demand refreshes.
-- **Leaderboard.** Totals overall, or filtered to a single league.
+- **Leaderboard.** Ranked by points (then correct picks), overall or filtered to a single league.
 - **Prop questions.** Admins can add free-text yes/no questions (e.g. "Will there be a pick-six
   this week?") that score alongside regular picks. Grading is manual since there's no live data
   source for arbitrary questions.
@@ -221,12 +227,14 @@ than only editing `schema.sql`.
 ## Admin: weekly workflow
 
 1. Go to the **Admin** tab.
-2. Pick a league (NFL/NCAAF) and week, then **Fetch games from ESPN**.
+2. Pick a league (NFL/NCAAF/NCAAB) and week, then **Fetch games from ESPN**. Search by team name
+   to narrow the list; for NCAAB there are also Top 25 and conference filters.
 3. Check the box next to the games you want in the challenge that week (AP rank and spread, when
    available, are shown to help you pick close/notable matchups).
-4. **Save selected games** — they show up immediately on everyone's Picks tab.
-5. Optionally, add a **prop question** for the week from the same page.
-6. Scores sync and picks grade automatically. Use **Sync now** for an on-demand refresh, and grade
+4. Optionally set **Pts** on a game to make it worth more than 1 point.
+5. **Save selected games** — they show up immediately on everyone's Picks tab.
+6. Optionally, add a **prop question** (with its own point value) for the week from the Props tab.
+7. Scores sync and picks grade automatically. Use **Sync now** for an on-demand refresh, and grade
    prop questions manually once the answer is known.
 
 You can revisit a week anytime to add more games — already-saved games aren't duplicated.

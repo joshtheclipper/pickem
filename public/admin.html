@@ -11,8 +11,8 @@
      every navigation between pages flashes white while that chain resolves. -->
 <script src="/js/theme.js"></script>
 <style>html{background:#0a0d10}html[data-theme=light]{background:#eef1f4}</style>
-<link rel="stylesheet" href="/css/style.css?v=2026-11-03">
-<link rel="stylesheet" href="/css/admin-improvements.css?v=2026-11-03">
+<link rel="stylesheet" href="/css/style.css?v=2026-11-03c">
+<link rel="stylesheet" href="/css/admin-improvements.css?v=2026-11-03c">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -43,6 +43,7 @@
     <div class="tabbar" id="leagueTabbar">
       <button class="league-tab active" data-league="NFL">NFL</button>
       <button class="league-tab" data-league="NCAAF">NCAAF</button>
+      <button class="league-tab" data-league="NCAAB">NCAAB</button>
       <div class="week-nav">
         <button id="weekDown">‹</button>
         <span id="weekLabel">Week 1</span>
@@ -58,6 +59,20 @@
         <span class="pill close">Close game</span> (spread of 3 or fewer) are flagged to help you
         spot notable matchups. Set <strong>Pts</strong> to make a game worth more than 1 point;
         changing it on a game that's already graded updates the standings right away.
+      </div>
+
+      <!-- Narrow the ESPN list. Team search works in every league and filters
+           checked games too; Top 25 and conference are NCAAB only (a week can
+           have 400+ Division I games) and always leave checked games visible. -->
+      <div class="game-filters" id="gameFilters">
+        <input type="search" id="filterSearch" class="filter-search" placeholder="Search teams…" autocomplete="off" aria-label="Search teams">
+        <span class="ncaab-filters" id="ncaabFilters" hidden>
+          <label class="filter-toggle"><input type="checkbox" id="filterTop25"> Top 25 only</label>
+          <label class="filter-conf">Conference
+            <select id="filterConf"><option value="">All conferences</option></select>
+          </label>
+        </span>
+        <span id="filterCount" class="filter-count"></span>
       </div>
 
       <div class="admin-actions" style="margin-bottom:16px">
@@ -121,17 +136,20 @@
     </div>
   </div>
 
-  <script src="/js/api.js?v=2026-10-28"></script>
+  <script src="/js/api.js?v=2026-11-03"></script>
   <script>
     let league = 'NFL';
-    let year = currentSeasonYear();
+    // Per-league season year — basketball's 2026 season runs into March
+    // 2027. The server's current-week answer overwrites these in init().
+    const yearByLeague = { NFL: currentSeasonYear(), NCAAF: currentSeasonYear(), NCAAB: currentSeasonYear('NCAAB') };
+    let year = yearByLeague[league];
     // Per-league remembered week, so switching NFL<->NCAAF doesn't carry the
     // other league's week over. Seeded with the date estimate, then replaced
     // per league by the server's schedule-derived current week in init().
     // The week arrows deliberately mutate `week` only, not this map — the
     // league-switch handler captures the live `week` into the map right
     // before switching, so the map just needs to be correct at that moment.
-    const weekByLeague = { NFL: estimateCurrentWeek(), NCAAF: estimateCurrentWeek() };
+    const weekByLeague = { NFL: estimateCurrentWeek(), NCAAF: estimateCurrentWeek(), NCAAB: estimateCurrentWeek('NCAAB') };
     let week = weekByLeague[league];
     let fetchedGames = []; // games pulled from ESPN, with .selected flag
     let currentUser = null; // set in init(); used to hide the delete-self option in Players
@@ -242,13 +260,14 @@
     // or a league has no games yet.
     async function resolveCurrentWeeks() {
       try {
-        const { admin_weeks: aw } = await api.get(`/api/games/current-week?year=${year}`);
+        const { admin_weeks: aw, years } = await api.get(`/api/games/current-week?year=${yearByLeague.NFL}`);
+        if (years) Object.assign(yearByLeague, years);
         if (aw) {
-          if (aw.NFL) weekByLeague.NFL = aw.NFL;
-          if (aw.NCAAF) weekByLeague.NCAAF = aw.NCAAF;
-          week = weekByLeague[league];
-          weekLabel();
+          for (const lg of Object.keys(weekByLeague)) if (aw[lg]) weekByLeague[lg] = aw[lg];
         }
+        year = yearByLeague[league];
+        week = weekByLeague[league];
+        weekLabel();
       } catch (e) {
         /* keep the date-based fallback */
       }
@@ -290,6 +309,8 @@
         btn.classList.add('active');
         weekByLeague[league] = week; // remember where this league was left
         league = btn.dataset.league;
+        document.getElementById('filterSearch').value = ''; // team names don't carry across leagues
+        year = yearByLeague[league];
         week = weekByLeague[league]; // and jump to the other league's week
         weekLabel();
         refreshAdminView();
@@ -326,9 +347,10 @@
       week--; weekLabel(); refreshAdminView();
     });
     function weekLabel() {
-      document.getElementById('weekLabel').textContent = `Week ${week}`;
-      document.getElementById('propsSectionLabel').textContent = `${league} Week ${week}`;
-      document.getElementById('managePicksLabel').textContent = `${league} Week ${week}`;
+      document.getElementById('weekLabel').innerHTML = weekLabelHtml(league, year, week);
+      document.getElementById('propsSectionLabel').textContent = `${league} ${weekText(league, year, week)}`;
+      document.getElementById('managePicksLabel').textContent = `${league} ${weekText(league, year, week)}`;
+      document.getElementById('ncaabFilters').hidden = league !== 'NCAAB';
     }
 
     // Pulls everything relevant to the current league/week: the ESPN slate
@@ -545,6 +567,7 @@
     document.getElementById('fetchBtn').addEventListener('click', () => fetchGames());
 
     async function fetchGames() {
+      if (league === 'NCAAB') loadConferences();
       const list = document.getElementById('adminGamesList');
       const msg = document.getElementById('adminMsg');
       const status = document.getElementById('fetchStatus');
@@ -565,14 +588,68 @@
       }
     }
 
+    // --- NCAAB filters (Top 25 / conference) ---
+    // Only narrow what's listed; a game that's checked always stays visible
+    // so the admin can see (and uncheck) everything that will be saved.
+    let conferencesLoaded = false;
+    async function loadConferences() {
+      if (conferencesLoaded) return;
+      try {
+        const { conferences } = await api.get('/api/admin/conferences');
+        const sel = document.getElementById('filterConf');
+        conferences.forEach((c) => {
+          const opt = document.createElement('option');
+          opt.value = c.id;
+          opt.textContent = c.short;
+          opt.title = c.name;
+          sel.appendChild(opt);
+        });
+        conferencesLoaded = true;
+      } catch (err) {
+        document.getElementById('filterCount').textContent = 'Conference list unavailable';
+      }
+    }
+
+    // Lowercased search text for one game: both teams' full names and
+    // abbreviations ("Duke Blue Devils", "DUKE").
+    function searchText(g) {
+      return [g.away_team, g.away_team_abbr, g.home_team, g.home_team_abbr].join(' ').toLowerCase();
+    }
+
+    // A search looks through the whole week, checked games included, and
+    // ignores Top 25/conference so an unranked team can still be found by
+    // name. Every word typed has to match ("duke ccu" finds Coastal
+    // Carolina @ Duke). With no search, checked games always stay visible
+    // so the Top 25/conference filters never hide part of the slate.
+    function passesFilters(g) {
+      const terms = document.getElementById('filterSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      if (terms.length) {
+        const text = searchText(g);
+        return terms.every((t) => text.includes(t));
+      }
+      if (g.selected || league !== 'NCAAB') return true;
+      if (document.getElementById('filterTop25').checked && !isRankedGame(g)) return false;
+      const conf = document.getElementById('filterConf').value;
+      if (conf && String(g.home_conf_id) !== conf && String(g.away_conf_id) !== conf) return false;
+      return true;
+    }
+
+    document.getElementById('filterTop25').addEventListener('change', renderAdminGames);
+    document.getElementById('filterSearch').addEventListener('input', renderAdminGames);
+    document.getElementById('filterConf').addEventListener('change', renderAdminGames);
+
     function renderAdminGames() {
       const list = document.getElementById('adminGamesList');
+      document.getElementById('filterCount').textContent = '';
       if (fetchedGames.length === 0) {
         list.innerHTML = '<div class="empty">No games found from ESPN for this week yet.</div>';
         return;
       }
       list.innerHTML = '';
+      let shown = 0;
       fetchedGames.forEach((g, idx) => {
+        if (!passesFilters(g)) return;
+        shown += 1;
         const kickoff = new Date(g.start_time);
         const timeStr = kickoff.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
         const row = document.createElement('div');
@@ -591,7 +668,7 @@
             </span>
           </label>
           <div class="admin-game-meta">
-            <span style="color:var(--chalk-dim)">${timeStr}${g.odds_summary ? ` · ${g.odds_summary}` : ''}</span>
+            <span style="color:var(--chalk-dim)">${timeStr}${g.odds_summary ? ` · ${g.odds_summary}` : (g.status === 'scheduled' ? ' · No line yet' : '')}</span>
             <span class="admin-game-meta-right">
               ${highlightBadges(g)}${g.already_saved ? '<span class="pill saved">saved</span>' : '<span class="pill">new</span>'}
               <label class="pts-input" title="Points for a correct pick">Pts
@@ -620,6 +697,12 @@
         });
         list.appendChild(row);
       });
+      const searching = !!document.getElementById('filterSearch').value.trim();
+      if (league === 'NCAAB' || searching) {
+        document.getElementById('filterCount').textContent =
+          `Showing ${shown} of ${fetchedGames.length}${searching && league === 'NCAAB' ? ' · searching all games' : ''}`;
+        if (shown === 0) list.innerHTML = '<div class="empty">No games match.</div>';
+      }
       updateCount();
     }
 
@@ -639,7 +722,7 @@
       btn.disabled = true;
       try {
         await api.post('/api/admin/select-games', { games: chosen });
-        msg.innerHTML = `<div class="ok-msg">Saved ${chosen.length} games for ${league} Week ${week}.</div>`;
+        msg.innerHTML = `<div class="ok-msg">Saved ${chosen.length} games for ${league} ${weekText(league, year, week)}.</div>`;
         captureSelectionBaseline();
         updateFloatingSaveBar();
         loadManagePicks();
