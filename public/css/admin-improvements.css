@@ -121,3 +121,31 @@
   padding-left: 30px; /* aligns under the team names, past the checkbox */
   flex-wrap: wrap;
 }
+
+/* --- Point values (Games tab rows + prop cards) --- */
+.admin-game-meta-right { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pts-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--chalk-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.pts-input input {
+  width: 54px;
+  padding: 4px 6px;
+  font-size: 0.85rem;
+  text-align: center;
+  border-radius: 8px;
+  background: var(--surface2);
+  border: 1px solid var(--line2);
+  color: var(--text);
+}
+.pts-input input:focus { outline: none; border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pts-input input:disabled { opacity: 0.45; }
+.admin-prop-item .pts-input { margin-bottom: 10px; }
+.pts-input .pts-note { color: var(--accent-text); text-transform: none; letter-spacing: 0; }
+.prop-form-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }

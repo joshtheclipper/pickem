@@ -11,7 +11,7 @@
      every navigation between pages flashes white while that chain resolves. -->
 <script src="/js/theme.js"></script>
 <style>html{background:#0a0d10}html[data-theme=light]{background:#eef1f4}</style>
-<link rel="stylesheet" href="/css/style.css?v=2026-10-28">
+<link rel="stylesheet" href="/css/style.css?v=2026-11-03">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -348,7 +348,7 @@
     // shut every 30s while the player is reading it.
     function propsSignature(list) {
       return list
-        .map((p) => [p.id, p.question, p.status, p.correct_answer, p.locked, p.my_answer, p.my_answer_correct, p.my_answer_locked, p.my_answer_admin_edited_at, p.my_answer_admin_overridden].join('~'))
+        .map((p) => [p.id, p.question, p.points, p.status, p.correct_answer, p.locked, p.my_answer, p.my_answer_correct, p.my_answer_locked, p.my_answer_admin_edited_at, p.my_answer_admin_overridden].join('~'))
         .join('|');
     }
 
@@ -401,7 +401,7 @@
       const disablePick = p.locked || p.my_answer_locked;
 
       div.innerHTML = `
-        <div class="prop-status"><span>${locksText}</span>${statusText}</div>
+        <div class="prop-status"><span>${locksText}${pointsChipHtml(p.points)}</span>${statusText}</div>
         <div class="prop-question">${p.question}</div>
         <div class="prop-choices">
           <button class="prop-btn yes-btn ${p.my_answer === 'yes' ? 'picked' : ''}" ${disablePick ? 'disabled' : ''}>YES</button>
@@ -514,6 +514,12 @@
       }
     }
 
+    // "3 pts" next to the kickoff/lock time, only for games and props worth
+    // more than the default 1 point.
+    function pointsChipHtml(points) {
+      return points > 1 ? ` <span class="pts-chip" title="Worth ${points} points">${points} pts</span>` : '';
+    }
+
     function renderGame(g) {
       const div = document.createElement('div');
       div.className = 'game';
@@ -542,7 +548,7 @@
 
       div.innerHTML = `
         <div class="game-meta">
-          <span>${timeStr}</span>
+          <span>${timeStr}${pointsChipHtml(g.points)}</span>
           <span>${statusText}</span>
         </div>
         <div class="matchup">
@@ -807,7 +813,10 @@
             <div class="winner-label">${ICON_CROWN(14)}${w.league} Week ${w.week} winner${w.winners.length > 1 ? 's' : ''}</div>
             <div class="winner-name">${names}</div>
           </div>
-          <div class="winner-score num">${w.correct}/${w.graded}</div>
+          <div class="winner-score">
+            <div class="num">${w.points}<small> pts</small></div>
+            <div class="winner-score-sub">${w.correct}/${w.graded}</div>
+          </div>
         </div>`;
     }
 
@@ -824,7 +833,7 @@
           <div class="podium-tags">${moveHtml(row.movement)}${streakHtml(row.streak)}</div>
           <div class="podium-block" style="height:${blockH}px">
             <div class="num" style="font-size:${numSize}px">${place}</div>
-            <small>${row.correct_picks} correct</small>
+            <small>${row.total_points} pts · ${row.correct_picks}/${row.graded_picks}</small>
           </div>
         </div>`;
     }
@@ -839,10 +848,10 @@
           ${avatarHtml(row, 36)}
           <div style="min-width:0">
             <div class="name"><span class="who">${escapeHtml(row.username)}</span>${isYou ? '<span class="you-tag">YOU</span>' : ''}${streakHtml(row.streak)}</div>
-            <div class="sub">${row.correct_picks}/${row.graded_picks} · ${pct}%</div>
+            <div class="sub">${row.correct_picks}/${row.graded_picks} correct · ${pct}%</div>
             <div class="acc-bar"><div style="width:${pct}%"></div></div>
           </div>
-          <div class="pts">${row.correct_picks}</div>
+          <div class="pts">${row.total_points}<small>pts</small></div>
         </div>`;
     }
 

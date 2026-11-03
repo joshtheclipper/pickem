@@ -8,6 +8,16 @@ const push = require('../services/push');
 
 const router = express.Router();
 
+// Point values are whole numbers from 1 to MAX_POINTS. Returns the parsed
+// number, `fallback` when the value is missing, or null when it's invalid.
+const MAX_POINTS = 100;
+function parsePoints(v, fallback) {
+  if (v === undefined || v === null || v === '') return fallback;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= MAX_POINTS ? n : null;
+}
+const POINTS_ERROR = `points must be a whole number from 1 to ${MAX_POINTS}`;
+
 // GET /api/admin/fetch-games?league=NFL&week=1&year=2026
 // Pulls the full slate from ESPN so the admin can pick which ones to include.
 router.get('/fetch-games', requireAdmin, async (req, res) => {
@@ -19,15 +29,19 @@ router.get('/fetch-games', requireAdmin, async (req, res) => {
     const events = await fetchScoreboard(league, Number(week), Number(year));
     // Mark which ones are already saved/included in our DB.
     const existing = db
-      .prepare('SELECT espn_event_id, included FROM games WHERE league = ? AND week = ? AND season_year = ?')
+      .prepare('SELECT espn_event_id, included, points FROM games WHERE league = ? AND week = ? AND season_year = ?')
       .all(league, week, year);
-    const existingMap = Object.fromEntries(existing.map((e) => [e.espn_event_id, e.included]));
+    const existingMap = Object.fromEntries(existing.map((e) => [e.espn_event_id, e]));
 
-    const result = events.map((ev) => ({
-      ...ev,
-      already_saved: ev.espn_event_id in existingMap,
-      included: existingMap[ev.espn_event_id] !== undefined ? !!existingMap[ev.espn_event_id] : false,
-    }));
+    const result = events.map((ev) => {
+      const saved = existingMap[ev.espn_event_id];
+      return {
+        ...ev,
+        already_saved: !!saved,
+        included: saved ? !!saved.included : false,
+        points: saved ? saved.points : 1,
+      };
+    });
     res.json({ games: result });
   } catch (err) {
     res.status(502).json({ error: err.message });
@@ -41,6 +55,9 @@ router.post('/select-games', requireAdmin, (req, res) => {
   if (!Array.isArray(games) || games.length === 0) {
     return res.status(400).json({ error: 'games array is required' });
   }
+  if (games.some((g) => parsePoints(g.points, 1) === null)) {
+    return res.status(400).json({ error: POINTS_ERROR });
+  }
 
   const upsert = db.prepare(`
     INSERT INTO games (
@@ -48,12 +65,12 @@ router.post('/select-games', requireAdmin, (req, res) => {
       home_team, home_team_abbr, home_team_logo,
       away_team, away_team_abbr, away_team_logo,
       home_score, away_score, status, status_detail, winner,
-      home_rank, away_rank, odds_summary, home_team_id, away_team_id, included
+      home_rank, away_rank, odds_summary, home_team_id, away_team_id, points, included
     ) VALUES (@espn_event_id, @league, @season_year, @week, @start_time,
       @home_team, @home_team_abbr, @home_team_logo,
       @away_team, @away_team_abbr, @away_team_logo,
       @home_score, @away_score, @status, @status_detail, @winner,
-      @home_rank, @away_rank, @odds_summary, @home_team_id, @away_team_id, 1)
+      @home_rank, @away_rank, @odds_summary, @home_team_id, @away_team_id, @points, 1)
     ON CONFLICT(espn_event_id) DO UPDATE SET
       start_time = excluded.start_time,
       home_score = excluded.home_score,
@@ -66,6 +83,7 @@ router.post('/select-games', requireAdmin, (req, res) => {
       odds_summary = excluded.odds_summary,
       home_team_id = COALESCE(excluded.home_team_id, games.home_team_id),
       away_team_id = COALESCE(excluded.away_team_id, games.away_team_id),
+      points = excluded.points,
       included = 1
   `);
 
@@ -93,6 +111,7 @@ router.post('/select-games', requireAdmin, (req, res) => {
         odds_summary: g.odds_summary || null,
         home_team_id: g.home_team_id || null,
         away_team_id: g.away_team_id || null,
+        points: parsePoints(g.points, 1),
       });
     }
   });
@@ -251,18 +270,20 @@ router.post('/prop-picks/edit', requireAdmin, (req, res) => {
   res.json({ ok: true, is_correct: isCorrect });
 });
 
-// POST /api/admin/props  { league, week, season_year, question, locks_at? }
+// POST /api/admin/props  { league, week, season_year, question, locks_at?, points? }
 // Create a free-text yes/no prop question for a given league/week.
 router.post('/props', requireAdmin, (req, res) => {
   const { league, week, season_year, question, locks_at } = req.body || {};
   if (!league || !week || !season_year || !question || !String(question).trim()) {
     return res.status(400).json({ error: 'league, week, season_year, and question are required' });
   }
+  const points = parsePoints(req.body.points, 1);
+  if (points === null) return res.status(400).json({ error: POINTS_ERROR });
   const info = db
     .prepare(
-      'INSERT INTO props (league, season_year, week, question, locks_at) VALUES (?, ?, ?, ?, ?)'
+      'INSERT INTO props (league, season_year, week, question, locks_at, points) VALUES (?, ?, ?, ?, ?, ?)'
     )
-    .run(league, season_year, week, String(question).trim(), locks_at || null);
+    .run(league, season_year, week, String(question).trim(), locks_at || null, points);
 
   // First prop for this league/week? Let opted-in players know there's
   // something new to pick. notifySlatePosted dedupes on (league,week,'props'),
@@ -339,11 +360,13 @@ router.post('/props/ungrade', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-// POST /api/admin/props/edit  { id, question?, locks_at? }
-// Fix a prop's wording or lock time. Only the fields sent are touched, and
-// grading is left untouched — changing the answer is /props/grade's job.
+// POST /api/admin/props/edit  { id, question?, locks_at?, points? }
+// Fix a prop's wording, lock time or point value. Only the fields sent are
+// touched, and grading is left untouched — changing the answer is
+// /props/grade's job. A new point value applies to the standings right
+// away, graded or not.
 router.post('/props/edit', requireAdmin, (req, res) => {
-  const { id, question, locks_at } = req.body || {};
+  const { id, question, locks_at, points } = req.body || {};
   if (!id) return res.status(400).json({ error: 'id is required' });
   const prop = db.prepare('SELECT id FROM props WHERE id = ?').get(id);
   if (!prop) return res.status(404).json({ error: 'Prop not found' });
@@ -358,6 +381,12 @@ router.post('/props/edit', requireAdmin, (req, res) => {
   if (locks_at !== undefined) {
     fields.push('locks_at = ?');
     params.push(locks_at || null);
+  }
+  if (points !== undefined) {
+    const n = parsePoints(points, null);
+    if (n === null) return res.status(400).json({ error: POINTS_ERROR });
+    fields.push('points = ?');
+    params.push(n);
   }
   if (fields.length === 0) return res.status(400).json({ error: 'nothing to update' });
 

@@ -45,6 +45,8 @@ const migrations = [
   { table: 'prop_picks', column: 'admin_edited_at', ddl: 'ALTER TABLE prop_picks ADD COLUMN admin_edited_at TEXT' },
   { table: 'users', column: 'notify_slate', ddl: 'ALTER TABLE users ADD COLUMN notify_slate INTEGER NOT NULL DEFAULT 0' },
   { table: 'users', column: 'notify_kickoff', ddl: 'ALTER TABLE users ADD COLUMN notify_kickoff INTEGER NOT NULL DEFAULT 0' },
+  { table: 'games', column: 'points', ddl: 'ALTER TABLE games ADD COLUMN points INTEGER NOT NULL DEFAULT 1' },
+  { table: 'props', column: 'points', ddl: 'ALTER TABLE props ADD COLUMN points INTEGER NOT NULL DEFAULT 1' },
   { table: 'users', column: 'theme', ddl: "ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'dark' CHECK (theme IN ('dark','light','system'))" },
 ];
 for (const m of migrations) {

@@ -94,6 +94,10 @@ CREATE TABLE IF NOT EXISTS games (
   home_team_id TEXT,
   away_team_id TEXT,
   included INTEGER NOT NULL DEFAULT 1, -- admin-selected for the challenge
+  -- What a correct pick on this game is worth (whole number, 1+). Set by the
+  -- admin on the Games tab. Standings are summed from this at query time, so
+  -- changing it after grading re-scores everyone immediately.
+  points INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE(espn_event_id)
 );
@@ -139,6 +143,7 @@ CREATE TABLE IF NOT EXISTS props (
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
   correct_answer TEXT CHECK (correct_answer IN ('yes','no')), -- set when graded
   included INTEGER NOT NULL DEFAULT 1,
+  points INTEGER NOT NULL DEFAULT 1, -- same as games.points
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
