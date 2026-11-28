@@ -340,8 +340,8 @@ a { color: var(--accent-text); }
 /* --- Game & spread pick cards ---
    Both teams stack in one box, one full-width row each. The marker at the
    end of the row you picked shows where the pick stands: open padlock =
-   picked but not locked in (faint green row), padlock = locked in (solid
-   green), check / ✕ = graded right (green) / wrong (red). */
+   picked but not locked in, padlock = locked in (both on a faint green
+   row), check / ✕ = graded right (solid green) / wrong (red). */
 .game-meta.with-icons { padding: 6px 4px 0 12px; }
 .meta-left { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .meta-left .pts-chip { margin-left: 0; }
@@ -427,18 +427,18 @@ a { color: var(--accent-text); }
 }
 /* A finished game's team you didn't pick */
 .bug-row.dim { color: var(--dim); }
-/* Picked, not locked in yet */
-.bug-row.pending { background: var(--accent-soft); color: var(--accent-text); }
-.bug-row.pending .bug-tick { border-color: var(--accent-border); }
-/* Locked in, or graded right */
-.bug-row.picked, .bug-row.won { background: var(--accent); color: var(--on-accent); }
-.bug-row.picked .bug-tick, .bug-row.won .bug-tick { border: 0; background: var(--on-accent); color: var(--accent); }
-.bug-row.picked .bug-line, .bug-row.won .bug-line { background: var(--on-accent); color: var(--accent); }
+/* Picked (faint green), locked in or not: only the padlock icon differs */
+.bug-row.pending, .bug-row.picked { background: var(--accent-soft); color: var(--accent-text); }
+.bug-row.pending .bug-tick, .bug-row.picked .bug-tick { border-color: var(--accent-border); color: var(--accent-text); }
+/* Graded right */
+.bug-row.won { background: var(--accent); color: var(--on-accent); }
+.bug-row.won .bug-tick { border: 0; background: var(--on-accent); color: var(--accent); }
+.bug-row.won .bug-line { background: var(--on-accent); color: var(--accent); }
 /* Graded wrong */
 .bug-row.lost { background: var(--wrong); color: #fff; }
 .bug-row.lost .bug-tick { border: 0; background: #fff; color: var(--wrong); }
 .bug-row.lost .bug-line { background: rgba(0, 0, 0, 0.25); color: #fff; }
-.bug-row.picked .rank-badge, .bug-row.won .rank-badge, .bug-row.lost .rank-badge { color: inherit; opacity: 0.8; }
+.bug-row.won .rank-badge, .bug-row.lost .rank-badge { color: inherit; opacity: 0.8; }
 
 /* Yes/no prop cards: the question sits between the meta line and the
    YES / NO rows. */
@@ -449,8 +449,8 @@ a { color: var(--accent-text); }
    distance under the teams (red inside the 20). */
 .bug-ball { display: inline-flex; align-self: center; color: #c98b4e; }
 .bug-ball .laces { stroke: var(--surface2); }
-.bug-row.picked .bug-ball, .bug-row.won .bug-ball { color: var(--on-accent); }
-.bug-row.picked .bug-ball .laces, .bug-row.won .bug-ball .laces { stroke: var(--accent); }
+.bug-row.won .bug-ball { color: var(--on-accent); }
+.bug-row.won .bug-ball .laces { stroke: var(--accent); }
 .bug-row.lost .bug-ball { color: #fff; }
 .bug-row.lost .bug-ball .laces { stroke: var(--wrong); }
 .bug-situation {
@@ -1103,6 +1103,68 @@ button.admin-edited-badge:focus-visible { outline: 2px solid var(--red); outline
 .mu-opp { margin-left: auto; display: flex; align-items: center; gap: 5px; color: var(--dim); white-space: nowrap; }
 .mu-opp img { width: 18px; height: 18px; object-fit: contain; }
 .mu-none { padding-top: 8px; border-top: 1px solid var(--line); font-size: 0.8rem; color: var(--faint); }
+.mu-none-wide { padding: 10px 12px; }
+
+/* Column labels, then this game (pinned, with the search link) */
+.mu-colhead { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr); border-top: 1px solid var(--line); }
+.mu-colhead.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.mu-colhead span {
+  height: 24px; display: flex; align-items: center; padding: 0 8px;
+  font-size: 0.6rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint);
+}
+.mu-colhead:not(.two) span:first-child { padding: 0; justify-content: center; }
+.mu-colhead span + span { border-left: 1px solid var(--line); }
+.mu-pin {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  font-size: 0.74rem; font-weight: 700; color: var(--dim); text-decoration: none;
+}
+.mu-pin b { color: var(--text); font-weight: 800; }
+.mu-go { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--accent-text); white-space: nowrap; }
+
+/* The results so far scroll inside the panel; a fade shows there's more */
+.mu-scroll { max-height: 240px; overflow-y: auto; overscroll-behavior: contain; }
+.mu-scroll.more {
+  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent);
+  mask-image: linear-gradient(to bottom, #000 80%, transparent);
+}
+
+/* Football: both teams lined up week by week, newest first */
+.mu-wrow { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr); min-height: 32px; }
+.mu-wrow + .mu-wrow { border-top: 1px solid var(--line); }
+.mu-wk {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border-right: 1px solid var(--line);
+  font-family: var(--font-display); font-weight: 700; font-size: 0.9rem; color: var(--faint);
+}
+.mu-wk small { font-family: var(--font-body); font-size: 0.42rem; font-weight: 800; letter-spacing: 0.05em; line-height: 1; }
+.mu-wcell { display: flex; align-items: center; gap: 6px; padding: 0 8px; min-width: 0; font-size: 0.82rem; font-weight: 600; }
+.mu-wcell + .mu-wcell { border-left: 1px solid var(--line); }
+.mu-wcell .mu-score { font-size: 0.98rem; }
+.mu-wcell .mu-opp { font-size: 0.74rem; }
+.mu-wrow.met .mu-wk, .mu-wrow.met .mu-wcell { background: var(--accent-soft); }
+.mu-wrow.met .mu-wk { color: var(--accent-text); }
+.mu-bye {
+  font-size: 0.6rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--faint); border: 1px dashed var(--line2); border-radius: 5px; padding: 2px 8px;
+}
+
+/* College basketball: games grouped under week dividers, each with its date */
+.mu-wsep {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px 2px;
+  font-size: 0.58rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint);
+}
+.mu-wsep::before, .mu-wsep::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.mu-dgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.mu-dcell { display: flex; flex-direction: column; gap: 2px; padding: 2px 8px 6px; min-width: 0; }
+.mu-dcell + .mu-dcell { border-left: 1px solid var(--line); }
+.mu-dgame { display: flex; align-items: center; gap: 6px; min-height: 22px; min-width: 0; font-size: 0.8rem; font-weight: 600; }
+.mu-date { width: 32px; flex-shrink: 0; font-size: 0.66rem; font-weight: 700; color: var(--faint); font-variant-numeric: tabular-nums; }
+.mu-dgame .mu-score { font-size: 0.92rem; }
+.mu-score-W { color: var(--up); }
+.mu-score-L { color: var(--down); }
+.mu-dgame .mu-opp { gap: 3px; font-size: 0.7rem; overflow: hidden; text-overflow: ellipsis; }
+.mu-nogames { font-size: 0.66rem; font-weight: 700; color: var(--faint); padding: 3px 0; }
 @media (max-width: 380px) {
   .mu-col { padding: 10px 8px; }
   .mu-opp img { display: none; }
