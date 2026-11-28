@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db/db');
 const { requireAuth } = require('../middleware/auth');
+const { islands } = require('./games');
 
 const router = express.Router();
 
@@ -51,6 +52,7 @@ router.get('/', requireAuth, (req, res) => {
     .all(req.user.id, ...props.map((p) => p.id));
 
   const pickMap = Object.fromEntries(picks.map((p) => [p.prop_id, p]));
+  const island = islands('prop_picks', 'prop_id', props.filter((p) => p.status === 'closed').map((p) => p.id));
 
   const now = new Date();
   const enriched = props.map((p) => ({
@@ -62,6 +64,7 @@ router.get('/', requireAuth, (req, res) => {
     my_answer_locked: pickMap[p.id] ? !!pickMap[p.id].locked_in : false,
     my_answer_admin_overridden: pickMap[p.id] ? !!pickMap[p.id].admin_overridden : false,
     my_answer_admin_edited_at: pickMap[p.id] ? pickMap[p.id].admin_edited_at : null,
+    island_username: island.get(p.id) || null,
   }));
 
   res.json({ props: enriched });

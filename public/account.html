@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-11-30b">
+<link rel="stylesheet" href="/css/style.css?v=2026-11-30d">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -87,6 +87,14 @@
       </div>
 
       <div class="card">
+        <div class="card-title">What’s new</div>
+        <label class="switch-row">
+          <span><span class="t">Show what’s new after updates</span><span class="d">Pops up the first time you open the app after an update</span></span>
+          <input type="checkbox" class="switch" id="whatsNewToggle">
+        </label>
+        <button class="btn secondary" type="button" id="whatsNewBtn" style="width:100%;margin-top:10px">See what’s new</button>
+      </div>
+      <div class="card">
         <div class="card-title">Username &amp; PIN</div>
         <div id="msg"></div>
         <form id="form">
@@ -112,6 +120,7 @@
 
   <script src="/js/api.js?v=2026-11-27"></script>
   <script src="/js/push.js?v=2026-11-28"></script>
+  <script src="/js/whats-new.js?v=2026-11-29b"></script>
   <script>
     const form = document.getElementById('form');
     const msg = document.getElementById('msg');
@@ -129,6 +138,22 @@
       loadStanding();
       initTheme();
       initNotifications();
+      initWhatsNew();
+    }
+
+    // --- What's new: whether it pops up after updates, and see it again ---
+    function initWhatsNew() {
+      const toggle = document.getElementById('whatsNewToggle');
+      toggle.checked = !!me.whats_new_auto;
+      toggle.addEventListener('change', async () => {
+        try {
+          await api.post('/api/auth/whats-new', { auto: toggle.checked });
+          me.whats_new_auto = toggle.checked;
+        } catch (err) {
+          toggle.checked = !toggle.checked;
+        }
+      });
+      document.getElementById('whatsNewBtn').addEventListener('click', () => WhatsNew.open({ user: me }));
     }
 
     // --- Profile card ---
@@ -274,8 +299,11 @@
 
       if (!pushClient.supported()) {
         Object.values(toggles).forEach((t) => (t.disabled = true));
-        msg.textContent =
-          'This browser can’t show notifications. On iPhone, add this app to your Home Screen first, then try again.';
+        // Browsers only allow notifications on https:// (or localhost), so
+        // say that when it's the reason, not the iPhone tip.
+        msg.textContent = !window.isSecureContext
+          ? 'Notifications need a secure (https://) connection. Open the app from its https:// address to turn them on.'
+          : 'This browser can’t show notifications. On iPhone, add this app to your Home Screen first, then try again.';
         return;
       }
 

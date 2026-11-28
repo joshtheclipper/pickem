@@ -280,6 +280,7 @@ services/grading.js     Score sync + pick grading logic
 services/push.js        Web Push (VAPID) sending + subscription storage for slate notifications + kickoff reminders
 public/                 Frontend — plain HTML/CSS/JS, no build step
 public/sw.js            Service worker — receives and displays push notifications
+public/js/whats-new.js  The "What's new" pop-up — for each release, give WHATS_NEW a new name, date and cards
 Dockerfile, .dockerignore
                         Container build definition
 samples/                Example configs to copy from: .env.example, docker-compose.example.yml

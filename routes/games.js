@@ -48,6 +48,25 @@ async function getEspnCurrentWeek(league) {
 // Warm the cache at startup so the first page load doesn't wait on ESPN.
 for (const league of ['NFL', 'NCAAF', 'NCAAB']) refreshEspnCurrentWeek(league);
 
+// An "island pick" (an easter egg, deliberately not in the release notes):
+// exactly one player got it right and everyone else who picked it got it
+// wrong. Everyone sees it. Of `ids`, a Map of id -> that player's username.
+// table/col: picks + game_id, or prop_picks + prop_id.
+function islands(table, col, ids) {
+  if (!ids.length) return new Map();
+  const rows = db
+    .prepare(
+      `SELECT x.${col} AS id, MAX(CASE WHEN x.is_correct = 1 THEN u.username END) AS who
+       FROM ${table} x JOIN users u ON u.id = x.user_id
+       WHERE x.${col} IN (${ids.map(() => '?').join(',')})
+       GROUP BY x.${col}
+       HAVING COUNT(*) >= 2 AND SUM(CASE WHEN x.is_correct = 1 THEN 1 ELSE 0 END) = 1
+         AND SUM(CASE WHEN x.is_correct = 0 THEN 1 ELSE 0 END) = COUNT(*) - 1`
+    )
+    .all(...ids);
+  return new Map(rows.map((r) => [r.id, r.who]));
+}
+
 // GET /api/games?league=NFL&week=1&year=2026
 // Returns games for the week, plus the current user's pick on each (if any).
 router.get('/', requireAuth, (req, res) => {
@@ -72,6 +91,7 @@ router.get('/', requireAuth, (req, res) => {
     .all(req.user.id, ...games.map((g) => g.id));
 
   const pickMap = Object.fromEntries(picks.map((p) => [p.game_id, p]));
+  const island = islands('picks', 'game_id', games.filter((g) => g.status === 'final').map((g) => g.id));
 
   const now = new Date();
   const enriched = games.map((g) => ({
@@ -82,6 +102,7 @@ router.get('/', requireAuth, (req, res) => {
     my_pick_locked: pickMap[g.id] ? !!pickMap[g.id].locked_in : false,
     my_pick_admin_overridden: pickMap[g.id] ? !!pickMap[g.id].admin_overridden : false,
     my_pick_admin_edited_at: pickMap[g.id] ? pickMap[g.id].admin_edited_at : null,
+    island_username: island.get(g.id) || null,
   }));
 
   res.json({ games: enriched });
@@ -302,3 +323,4 @@ router.get('/weeks', requireAuth, (req, res) => {
 });
 
 module.exports = router;
+module.exports.islands = islands;
