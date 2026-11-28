@@ -69,13 +69,29 @@ router.post('/logout', (req, res) => {
 router.get('/me', requireAuth, (req, res) => {
   const row = db
     .prepare(
-      `SELECT u.id, u.username, u.is_admin, u.theme, a.updated_at AS avatar_v
+      `SELECT u.id, u.username, u.is_admin, u.theme, u.created_at, u.whats_new_seen, u.whats_new_auto, a.updated_at AS avatar_v
        FROM users u LEFT JOIN user_avatars a ON a.user_id = u.id
        WHERE u.id = ?`
     )
     .get(req.user.id);
   if (!row) return res.status(401).json({ error: 'Account no longer exists' });
-  res.json({ user: { ...row, is_admin: !!row.is_admin } });
+  res.json({ user: { ...row, is_admin: !!row.is_admin, whats_new_auto: !!row.whats_new_auto } });
+});
+
+// POST /api/auth/whats-new  { seen?: '<release>', auto?: true|false }
+// seen: the player ticked "Hide this next time" on that release's pop-up.
+// auto: the Account page switch, whether the pop-up shows after updates.
+router.post('/whats-new', requireAuth, (req, res) => {
+  const { seen, auto } = req.body || {};
+  if (seen === undefined && auto === undefined) return res.status(400).json({ error: 'Nothing to update' });
+  if (seen !== undefined) {
+    if (typeof seen !== 'string' || !seen || seen.length > 40) return res.status(400).json({ error: 'Bad release name' });
+    db.prepare('UPDATE users SET whats_new_seen = ? WHERE id = ?').run(seen, req.user.id);
+  }
+  if (auto !== undefined) {
+    db.prepare('UPDATE users SET whats_new_auto = ? WHERE id = ?').run(auto ? 1 : 0, req.user.id);
+  }
+  res.json({ ok: true });
 });
 
 // POST /api/auth/theme  { theme: 'dark' | 'light' | 'system' }

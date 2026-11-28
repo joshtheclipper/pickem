@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-11-30b">
+<link rel="stylesheet" href="/css/style.css?v=2026-11-30d">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -98,6 +98,7 @@
   </div>
 
   <script src="/js/api.js?v=2026-11-27"></script>
+  <script src="/js/whats-new.js?v=2026-11-29b"></script>
   <script>
     let league = 'NFL';
     // Each league has its own season year: basketball's 2026 season runs
@@ -141,6 +142,7 @@
       if (user.is_admin) document.getElementById('tabAdmin').style.display = '';
       await weeksReady;
       loadGames();
+      WhatsNew.maybeShow(user); // the "What's new" pop-up, once per release
       if (initialTab === 'board') loadBoard();
     }
 
@@ -610,13 +612,15 @@
     // play is on), then the two panels those buttons open. `edited` puts a
     // red ! on the picks button: an admin changed this player's pick. Yes/no
     // props pass their `question` and leave out the matchup button.
-    function pickCardHtml(metaLeft, rows, { situation = '', edited = false, question = '', matchup = true } = {}) {
-      const picksLabel = edited ? 'Everyone’s picks. An admin changed your pick.' : 'Everyone’s picks';
+    // `island` (a username): an island pick, that player the only one right.
+    function pickCardHtml(metaLeft, rows, { situation = '', edited = false, island = null, question = '', matchup = true } = {}) {
+      const picksLabel = (edited ? 'Everyone’s picks. An admin changed your pick.' : 'Everyone’s picks')
+        + (island ? `${edited ? '' : '.'} Island pick: only ${island} got it right.` : '');
       return `
         <div class="game-meta with-icons">
           <span class="meta-left">${metaLeft}</span>
           <span class="card-icons">
-            <button type="button" class="icon-btn reveal-btn" aria-expanded="false" aria-label="${picksLabel}" title="${picksLabel}">${ICON.people}${edited ? '<span class="admin-alert" aria-hidden="true">!</span>' : ''}</button>
+            <button type="button" class="icon-btn reveal-btn${island ? ' has-island' : ''}" aria-expanded="false" aria-label="${escapeHtml(picksLabel)}" title="${escapeHtml(picksLabel)}">${ICON.people}${edited ? '<span class="admin-alert" aria-hidden="true">!</span>' : ''}${island ? '<span class="island-badge" aria-hidden="true">🏝️</span>' : ''}</button>
             ${matchup ? `<button type="button" class="icon-btn matchup-btn" aria-expanded="false" aria-label="Matchup" title="Matchup">${ICON.chart}</button>` : ''}
           </span>
         </div>
@@ -648,7 +652,7 @@
     // first", so it's shown as a prompt, not an error. myEditedAt (an admin
     // changed this player's pick) adds a line on top with the Admin-edited
     // button, shown whether or not the list itself can be seen yet.
-    function attachPicksReveal(card, url, emptyText, labelFor, myEditedAt = undefined) {
+    function attachPicksReveal(card, url, emptyText, labelFor, myEditedAt = undefined, islandUser = null) {
       const btn = card.querySelector('.reveal-btn');
       const panel = card.querySelector('.picks-reveal');
       let loaded = false;
@@ -681,7 +685,8 @@
               if (row.is_correct === 1) r.classList.add('pick-correct');
               if (row.is_correct === 0) r.classList.add('pick-incorrect');
               const adminMark = row.admin_overridden ? adminEditedBadgeHtml(row.admin_edited_at, true) + ' ' : '';
-              r.innerHTML = `<span class="pick-row-who">${avatarHtml(row, 26)}<span>${escapeHtml(row.username)}</span></span><span class="pick-row-team">${adminMark}${escapeHtml(labelFor(row))}</span>`;
+              const isle = islandUser && row.username === islandUser ? ' <span class="island-mark" title="Island pick: the only one right">🏝️</span>' : '';
+              r.innerHTML = `<span class="pick-row-who">${avatarHtml(row, 26)}<span>${escapeHtml(row.username)}${isle}</span></span><span class="pick-row-team">${adminMark}${escapeHtml(labelFor(row))}</span>`;
               el.appendChild(r);
             });
           }, opts);
@@ -828,12 +833,12 @@
         metaLeftHtml(g, '<span class="kind-straight">Straight</span>', pointsChipHtml(g.points)),
         bugRowHtml(teamFields(g, 'away'), g.my_pick === 'away', state, opts)
           + bugRowHtml(teamFields(g, 'home'), g.my_pick === 'home', state, opts),
-        { situation: situationHtml(g), edited: !!g.my_pick_admin_overridden }
+        { situation: situationHtml(g), edited: !!g.my_pick_admin_overridden, island: g.island_username }
       );
 
       attachPicksReveal(div, `/api/games/${g.id}/picks`, 'No one has picked this game yet.',
         (row) => g[`${row.pick}_team_abbr`] || g[`${row.pick}_team`],
-        g.my_pick_admin_overridden ? g.my_pick_admin_edited_at : undefined);
+        g.my_pick_admin_overridden ? g.my_pick_admin_edited_at : undefined, g.island_username);
       attachMatchup(div, g, g.id);
       if (!opts.disabled) {
         div.querySelectorAll('[data-answer]').forEach((b) => b.addEventListener('click', () => makePick(g, b.dataset.answer, div)));
@@ -858,12 +863,12 @@
         metaLeftHtml(g, kind, pointsChipHtml(p.points)),
         bugRowHtml(teamFields(g, 'away', sideLine(p, 'away')), p.my_answer === 'away', state, opts)
           + bugRowHtml(teamFields(g, 'home', sideLine(p, 'home')), p.my_answer === 'home', state, opts),
-        { situation: situationHtml(g), edited: !!p.my_answer_admin_overridden }
+        { situation: situationHtml(g), edited: !!p.my_answer_admin_overridden, island: p.island_username }
       );
 
       attachPicksReveal(div, `/api/props/${p.id}/picks`, 'No one has picked this spread yet.',
         (row) => `${g[`${row.answer}_team_abbr`] || row.answer} ${sideLine(p, row.answer)}`,
-        p.my_answer_admin_overridden ? p.my_answer_admin_edited_at : undefined);
+        p.my_answer_admin_overridden ? p.my_answer_admin_edited_at : undefined, p.island_username);
       attachMatchup(div, g, `spread:${p.id}`);
       if (!opts.disabled) {
         div.querySelectorAll('[data-answer]').forEach((b) => b.addEventListener('click', () => makePropAnswer(p, b.dataset.answer, div)));
@@ -893,12 +898,12 @@
       div.innerHTML = pickCardHtml(
         metaLeft,
         bugRowHtml(row('yes'), p.my_answer === 'yes', state, opts) + bugRowHtml(row('no'), p.my_answer === 'no', state, opts),
-        { question: p.question, matchup: false, edited: !!p.my_answer_admin_overridden }
+        { question: p.question, matchup: false, edited: !!p.my_answer_admin_overridden, island: p.island_username }
       );
 
       attachPicksReveal(div, `/api/props/${p.id}/picks`, 'No one has answered this prop yet.',
         (r) => r.answer.toUpperCase(),
-        p.my_answer_admin_overridden ? p.my_answer_admin_edited_at : undefined);
+        p.my_answer_admin_overridden ? p.my_answer_admin_edited_at : undefined, p.island_username);
       if (!opts.disabled) {
         div.querySelectorAll('[data-answer]').forEach((b) => b.addEventListener('click', () => makePropAnswer(p, b.dataset.answer, div)));
       }

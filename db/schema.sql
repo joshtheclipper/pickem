@@ -17,6 +17,11 @@ CREATE TABLE IF NOT EXISTS users (
   -- UI color mode chosen on the Account page: 'dark' | 'light' | 'system'.
   -- Stored on the account so it follows the player to every device.
   theme TEXT NOT NULL DEFAULT 'dark' CHECK (theme IN ('dark','light','system')),
+  -- "What's new" pop-up: the release the player ticked "Hide this next
+  -- time" on (public/js/whats-new.js names each release), and whether it
+  -- should pop up after updates at all (Account page switch).
+  whats_new_seen TEXT,
+  whats_new_auto INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
