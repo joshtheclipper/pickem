@@ -4,7 +4,7 @@ const db = require('../db/db');
 const { requireAdmin } = require('../middleware/auth');
 const { fetchScoreboard, fetchNcaabConferences } = require('../services/espn');
 const { syncAndGrade, gradeSpreadProps } = require('../services/grading');
-const { homeLineFromOdds, isValidLine, spreadQuestion } = require('../services/spread');
+const { isAltLine, isValidLine, spreadQuestion } = require('../services/spread');
 const push = require('../services/push');
 
 const router = express.Router();
@@ -331,7 +331,8 @@ function spreadGame(game) {
 // Creates a free-text yes/no prop question, or a spread pick on one game.
 // `game` is the ESPN event from the admin page's game list; home_line is
 // the home team's half-point line. A line that differs from ESPN's is
-// flagged as an alt line. The pick locks at the game's kickoff.
+// flagged as an alt line (re-checked on every score sync as ESPN's line
+// moves). The pick locks at the game's kickoff. One spread pick per game.
 router.post('/props', requireAdmin, (req, res) => {
   const { league, week, season_year, locks_at } = req.body || {};
   const isSpread = req.body && req.body.kind === 'spread';
@@ -357,8 +358,15 @@ router.post('/props', requireAdmin, (req, res) => {
     if (game.status !== 'scheduled' || new Date(game.start_time) <= new Date()) {
       return res.status(400).json({ error: 'That game has already started' });
     }
-    const espnLine = homeLineFromOdds(game.odds_summary, game.home_team_abbr, game.away_team_abbr);
-    const altLine = espnLine !== null && espnLine !== homeLine ? 1 : 0;
+    // One spread pick per game. Without this a double-tapped Add button
+    // posted the same spread twice.
+    const dup = db
+      .prepare("SELECT id FROM props WHERE kind = 'spread' AND game_id = ? AND included = 1")
+      .get(game.id);
+    if (dup) {
+      return res.status(400).json({ error: 'That game already has a spread pick. Delete it first to use a different line.' });
+    }
+    const altLine = isAltLine(homeLine, game) ? 1 : 0;
     question = spreadQuestion(game, homeLine);
     info = db
       .prepare(
@@ -398,7 +406,7 @@ router.get('/props', requireAdmin, (req, res) => {
   const props = db
     .prepare(
       `SELECT p.*, (SELECT COUNT(*) FROM prop_picks pp WHERE pp.prop_id = p.id) AS pick_count,
-         g.home_team_abbr, g.away_team_abbr, g.home_team_logo, g.away_team_logo,
+         g.espn_event_id, g.home_team_abbr, g.away_team_abbr, g.home_team_logo, g.away_team_logo,
          g.start_time AS game_start, g.status AS game_status, g.home_score, g.away_score
        FROM props p
        LEFT JOIN games g ON g.id = p.game_id

@@ -11,7 +11,7 @@
      every navigation between pages flashes white while that chain resolves. -->
 <script src="/js/theme.js"></script>
 <style>html{background:#0a0d10}html[data-theme=light]{background:#eef1f4}</style>
-<link rel="stylesheet" href="/css/style.css?v=2026-11-03e">
+<link rel="stylesheet" href="/css/style.css?v=2026-11-27b">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -117,12 +117,9 @@
     const openMatchups = new Set();
     const matchupCache = new Map(); // game id -> { at, data }
     const MATCHUP_CACHE_MS = 10 * 60 * 1000;
-    // For fitTeamNames(): smallest a team name shrinks to (~70% of the
-    // normal 1.45rem), and a reusable Range for measuring name text.
-    const TEAM_NAME_MIN_PX = 16;
-    const nameRange = document.createRange();
 
     const gamesList = document.getElementById('gamesList');
+    const propsList = document.getElementById('propsList');
     const weekLabel = document.getElementById('weekLabel');
     const picksMsg = document.getElementById('picksMsg');
 
@@ -201,11 +198,7 @@
       document.getElementById('tabBoard').classList.toggle('active', which === 'board');
       // The lock-in bar is about the picks on screen, so it only shows there.
       if (which === 'board') document.getElementById('lockPicksBar').style.display = 'none';
-      else {
-        updateLockBar();
-        // Names can't be measured while the view is hidden, so fit them now.
-        fitTeamNames(gamesList);
-      }
+      else updateLockBar();
     }
 
     // League tabs (picks view)
@@ -224,66 +217,70 @@
     document.getElementById('weekUp').addEventListener('click', () => { week++; loadGames(); });
     document.getElementById('weekDown').addEventListener('click', () => { if (week > 1) { week--; loadGames(); } });
 
+    // Loads the week's games and props together. Yes/no props sit on top
+    // (#propsList); below them straight-up games and spread picks share one
+    // list in kickoff order (#gamesList), each card tagged Straight or Spread.
+    //
     // silent=true is used by the live-score poller below — it refreshes the
-    // list in place without flashing the "Loading…" placeholder or wiping
-    // the props section.
+    // lists in place without flashing the "Loading…" placeholder, and skips
+    // rebuilding a list whose data hasn't changed, so an open "Show picks"
+    // panel doesn't snap shut every 30s while the player is reading it.
+    let loadSeq = 0;
+    let gamesListSig = null;
     async function loadGames(silent = false) {
+      const seq = ++loadSeq;
       weekLabel.innerHTML = weekLabelHtml(league, year, week);
       if (!silent) {
         gamesList.innerHTML = '<div class="empty">Loading…</div>';
+        propsList.innerHTML = '';
         picksMsg.innerHTML = '';
+        gamesListSig = null;
+        propsListSig = null;
       }
-      // Refresh props on every pass, including the silent 30s poll — otherwise
-      // a prop the admin grades mid-session never picks up its correct/incorrect
-      // colour until the player reloads or switches week/league.
-      loadProps(silent);
+      const qs = `league=${league}&week=${week}&year=${year}`;
       try {
-        const { games } = await api.get(`/api/games?league=${league}&week=${week}&year=${year}`);
+        const [{ games }, propsRes] = await Promise.all([
+          api.get(`/api/games?${qs}`),
+          // Props are non-fatal: on a failure keep what's on screen.
+          api.get(`/api/props?${qs}`).catch(() => null),
+        ]);
+        if (seq !== loadSeq) return; // a newer load (week/league switch) took over
+        const props = propsRes ? propsRes.props : silent ? currentProps : [];
         currentGames = games;
+        currentProps = props;
         updateLockBar();
-        if (games.length === 0) {
-          gamesList.innerHTML = `<div class="empty">No games selected yet for ${league} ${weekText(league, year, week)}.<br>Check back once the admin sets the slate.</div>`;
-          return;
-        }
-        gamesList.innerHTML = `<div class="section-label">Games · ${games.length}</div>`;
-        games.forEach((g) => gamesList.appendChild(renderGame(g)));
-        fitTeamNames(gamesList);
+        renderPropsList(props);
+        renderGamesList(games, props.filter((p) => p.kind === 'spread' && p.game));
       } catch (err) {
+        if (seq !== loadSeq) return;
         if (!silent) gamesList.innerHTML = `<div class="error-msg">${err.message}</div>`;
       }
     }
 
-    // Once a score shows up next to a team name, longer names (WAKE, MICH)
-    // can run out of room on a phone and get cut off. Shrink just those
-    // names until they fit, down to a floor; every other name keeps the
-    // normal size. Measures the text itself, because scrollWidth rounds to
-    // whole pixels and misses names a fraction of a pixel too wide.
-    function nameOverflows(el) {
-      nameRange.selectNodeContents(el);
-      return nameRange.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.01;
+    // Straight-up games and spread picks, merged and sorted by kickoff.
+    function renderGamesList(games, spreads) {
+      const sig = JSON.stringify([games, spreads]);
+      if (sig === gamesListSig) return;
+      gamesListSig = sig;
+      const items = [
+        ...games.map((g) => ({ at: g.start_time, kind: 0, id: g.id, render: () => renderGame(g) })),
+        ...spreads.map((p) => ({ at: p.game.start_time, kind: 1, id: p.id, render: () => renderSpreadProp(p) })),
+      ];
+      if (items.length === 0) {
+        gamesList.innerHTML = `<div class="empty">No games selected yet for ${league} ${weekText(league, year, week)}.<br>Check back once the admin sets the slate.</div>`;
+        return;
+      }
+      // Same kickoff: the straight pick first, then the spread.
+      items.sort((a, b) => new Date(a.at) - new Date(b.at) || a.kind - b.kind || a.id - b.id);
+      const frag = document.createDocumentFragment();
+      const label = document.createElement('div');
+      label.className = 'section-label';
+      label.textContent = `Games · ${items.length}`;
+      frag.appendChild(label);
+      items.forEach((it) => frag.appendChild(it.render()));
+      gamesList.innerHTML = '';
+      gamesList.appendChild(frag);
     }
-    function fitTeamNames(scope) {
-      scope.querySelectorAll('.team-btn .abbr').forEach((el) => {
-        el.style.fontSize = '';
-        if (!nameOverflows(el)) return;
-        let px = parseFloat(getComputedStyle(el).fontSize);
-        px = Math.max(TEAM_NAME_MIN_PX, Math.floor(px * (el.clientWidth / el.scrollWidth) * 10) / 10);
-        el.style.fontSize = `${px}px`;
-        while (nameOverflows(el) && px > TEAM_NAME_MIN_PX) {
-          px = Math.max(TEAM_NAME_MIN_PX, px - 0.5);
-          el.style.fontSize = `${px}px`;
-        }
-      });
-    }
-    // Re-fit when the width changes (rotating the phone) and once the
-    // display font has loaded, since fallback-font measurements are off.
-    let fitNamesQueued = false;
-    window.addEventListener('resize', () => {
-      if (fitNamesQueued) return;
-      fitNamesQueued = true;
-      requestAnimationFrame(() => { fitNamesQueued = false; fitTeamNames(gamesList); fitTeamNames(propsList); });
-    });
-    if (document.fonts) document.fonts.ready.then(() => { fitTeamNames(gamesList); fitTeamNames(propsList); });
 
     // Poll for live score/quarter updates while the picks tab is visible.
     // Matches the cadence of the server's own ESPN sync, so there's no
@@ -340,7 +337,7 @@
           api.post('/api/picks/lock', { league, week, year }),
           api.post('/api/props/lock', { league, week, year }),
         ]);
-        await loadGames(); // refresh so badges/buttons reflect the newly-locked state (this also reloads props)
+        await loadGames(); // refresh so buttons reflect the newly-locked state (this also reloads props)
       } catch (err) {
         picksMsg.innerHTML = `<div class="error-msg">${err.message}</div>`;
       } finally {
@@ -348,54 +345,25 @@
       }
     });
 
-    const propsList = document.getElementById('propsList');
-
-    // Everything about a prop that changes how renderProp() draws it, in a
-    // flat string — used to skip the DOM rebuild on a silent poll when
-    // nothing actually changed, so an open "Show picks" panel doesn't snap
-    // shut every 30s while the player is reading it.
-    function propsSignature(list) {
-      return list
-        .map((p) => [p.id, p.question, p.points, p.status, p.correct_answer, p.locked, p.my_answer, p.my_answer_correct, p.my_answer_locked, p.my_answer_admin_edited_at, p.my_answer_admin_overridden,
-          // spread picks also redraw for live scores
-          p.game && [p.game.status, p.game.status_detail, p.game.home_score, p.game.away_score, p.game.home_rank, p.game.away_rank].join(',')].join('~'))
-        .join('|');
-    }
-
-    async function loadProps(silent = false) {
-      if (!silent) propsList.innerHTML = '';
-      try {
-        const { props } = await api.get(`/api/props?league=${league}&week=${week}&year=${year}`);
-        if (silent && propsSignature(props) === propsSignature(currentProps)) {
-          currentProps = props;
-          updateLockBar();
-          return;
-        }
-        currentProps = props;
-        updateLockBar();
-        // Build off-DOM and swap in one go so the silent refresh doesn't
-        // flash an empty gap between clearing and repopulating.
-        // Yes/no props first, then spread picks in their own section (the
-        // games list follows, below #propsList).
-        const frag = document.createDocumentFragment();
-        const spreads = props.filter((p) => p.kind === 'spread' && p.game);
-        const others = props.filter((p) => !(p.kind === 'spread' && p.game));
-        const section = (list, one, many, render) => {
-          if (!list.length) return;
-          const label = document.createElement('div');
-          label.className = 'section-label';
-          label.textContent = list.length === 1 ? one : `${many} · ${list.length}`;
-          frag.appendChild(label);
-          list.forEach((p) => frag.appendChild(render(p)));
-        };
-        section(others, 'Prop', 'Props', renderProp);
-        section(spreads, 'Spread pick', 'Spread picks', renderSpreadProp);
-        propsList.innerHTML = '';
-        propsList.appendChild(frag);
-        fitTeamNames(propsList);
-      } catch (err) {
-        // Non-fatal — just skip the props section if something goes wrong.
+    // Yes/no props, above the games. (Spread picks go in the games list.)
+    // Built off-DOM and swapped in one go so a silent refresh doesn't flash
+    // an empty gap; skipped entirely when nothing changed.
+    let propsListSig = null;
+    function renderPropsList(props) {
+      const others = props.filter((p) => !(p.kind === 'spread' && p.game));
+      const sig = JSON.stringify(others);
+      if (sig === propsListSig) return;
+      propsListSig = sig;
+      const frag = document.createDocumentFragment();
+      if (others.length) {
+        const label = document.createElement('div');
+        label.className = 'section-label';
+        label.textContent = others.length === 1 ? 'Prop' : `Props · ${others.length}`;
+        frag.appendChild(label);
+        others.forEach((p) => frag.appendChild(renderProp(p)));
       }
+      propsList.innerHTML = '';
+      propsList.appendChild(frag);
     }
 
     function renderProp(p) {
@@ -409,9 +377,7 @@
         ? `<span class="chip status-final">Graded — ${p.correct_answer.toUpperCase()}</span>`
         : (p.locked
             ? '<span class="chip chip-muted">🔒 Locked</span>'
-            : (p.my_answer_locked
-                ? '<span class="chip chip-muted prop-pick-locked-badge">🔒 Pick locked</span>'
-                : '<span class="chip chip-cyan">Yes / No</span>'));
+            : '<span class="chip chip-cyan">Yes / No</span>');
       const locksText = p.locks_at
         ? `Locks ${new Date(p.locks_at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
         : 'Prop';
@@ -500,8 +466,7 @@
       return div;
     }
 
-    // Works for yes/no props and spread picks alike: the card's answer
-    // buttons carry data-answer ('yes'/'no' or 'away'/'home').
+    // Yes/no props: the card's answer buttons carry data-answer.
     async function makePropPick(propId, answer, rowEl) {
       const btns = [...rowEl.querySelectorAll('[data-answer]')];
       const prev = btns.find((b) => b.classList.contains('picked'));
@@ -537,272 +502,190 @@
       return n > 0 ? `+${n}` : String(n);
     }
 
-    // A spread pick: laid out like a game card (both teams, logos, live
-    // score) with the line under each team. Locks at kickoff and grades
-    // itself from the final score.
-    function renderSpreadProp(p) {
-      const g = p.game;
-      const div = document.createElement('div');
-      div.className = 'game spread-game';
-      if (p.my_answer_correct === 1) div.classList.add('graded-correct');
-      if (p.my_answer_correct === 0) div.classList.add('graded-incorrect');
-      if (g.status === 'final' || p.status === 'closed') div.classList.add('game-final');
-      if (g.status === 'in_progress') div.classList.add('game-live');
-
-      const timeStr = new Date(g.start_time).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-      const statusText = g.status === 'final'
-        ? `<span class="status-final">Final</span>`
-        : g.status === 'in_progress'
-          ? `<span class="lock live">${g.status_detail || 'In progress'}</span>`
-          : (p.locked
-              ? `<span class="lock">🔒 Locked</span>`
-              : (p.my_answer_locked
-                  ? `<span class="lock pick-locked-badge">🔒 Pick locked</span>`
-                  : `<span class="lock lock-open">Pick open</span>`));
-      const tags = `<span class="chip chip-cyan">Spread</span>${p.alt_line ? ' <span class="chip alt-line-chip" title="The admin set this line instead of the ESPN line">Alt line</span>' : ''}`;
-
-      const disablePick = p.locked || p.my_answer_locked;
-      const showScores = g.status !== 'scheduled';
-      const team = (side) => {
-        const abbr = escapeHtml(g[`${side}_team_abbr`] || g[`${side}_team`]);
-        const logo = g[`${side}_team_logo`];
-        const rank = g[`${side}_rank`];
-        const score = g[`${side}_score`];
-        const line = sideLine(p, side);
-        return `
-          <button class="team-btn ${side === 'home' ? 'right-side ' : ''}${side}-btn ${p.my_answer === side ? 'picked' : ''}" data-answer="${side}" ${disablePick ? 'disabled' : ''}>
-            ${logo ? `<img src="${logo}" alt="">` : ''}
-            <span class="team-name">${rank ? `<span class="rank-badge">#${rank}</span>` : ''}<span class="abbr">${abbr}</span><span class="spread-line${line.startsWith('-') ? ' fav' : ''}">${line}</span></span>
-            ${showScores && score !== null ? `<span class="score">${score}</span>` : ''}
-          </button>`;
-      };
-
-      div.innerHTML = `
-        <div class="game-meta">
-          <span>${timeStr}${pointsChipHtml(p.points)}</span>
-          <span class="spread-meta-right">${tags} ${statusText}</span>
-        </div>
-        <div class="matchup">
-          ${team('away')}
-          <span class="at-sign">@</span>
-          ${team('home')}
-        </div>
-      `;
-
-      // Ring the side that covered once it's graded, as on game cards.
-      if (p.status === 'closed' && (p.correct_answer === 'home' || p.correct_answer === 'away')) {
-        div.querySelector(`.${p.correct_answer}-btn`).classList.add('correct-pick');
-      }
-
-      if (!disablePick) {
-        div.querySelectorAll('[data-answer]').forEach((b) => {
-          b.addEventListener('click', () => makePropPick(p.id, b.dataset.answer, div));
-        });
-      }
-
-      const revealWrap = document.createElement('div');
-      revealWrap.className = 'picks-reveal-wrap';
-      revealWrap.innerHTML = `
-        <div class="picks-reveal-footer">
-          <div class="picks-reveal-footer-left">
-            <button class="reveal-btn">Show picks ▾</button>
-            ${p.my_answer_admin_overridden ? adminEditedBadgeHtml(p.my_answer_admin_edited_at) : ''}
-          </div>
-          <button class="reveal-btn matchup-btn" aria-expanded="false">View matchup ▾</button>
-        </div>
-        <div class="picks-reveal" style="display:none"></div>
-        <div class="matchup-panel" style="display:none"></div>
-      `;
-      div.appendChild(revealWrap);
-      attachMatchup(revealWrap, g, `spread:${p.id}`);
-
-      const revealBtn = revealWrap.querySelector('.reveal-btn');
-      const revealPanel = revealWrap.querySelector('.picks-reveal');
-      let loaded = false;
-      revealBtn.addEventListener('click', async () => {
-        const isOpen = revealPanel.style.display !== 'none';
-        if (isOpen) {
-          revealPanel.style.display = 'none';
-          revealBtn.textContent = 'Show picks ▾';
-          return;
-        }
-        revealBtn.textContent = 'Hide picks ▴';
-        revealPanel.style.display = '';
-        if (loaded) return;
-        revealPanel.innerHTML = '<div class="empty" style="padding:10px">Loading…</div>';
-        try {
-          const { picks } = await api.get(`/api/props/${p.id}/picks`);
-          loaded = true;
-          if (picks.length === 0) {
-            revealPanel.innerHTML = '<div class="empty" style="padding:10px">No one has picked this spread yet.</div>';
-            return;
-          }
-          revealPanel.innerHTML = '';
-          picks.forEach((row) => {
-            const rowEl = document.createElement('div');
-            rowEl.className = 'pick-row';
-            if (row.is_correct === 1) rowEl.classList.add('pick-correct');
-            if (row.is_correct === 0) rowEl.classList.add('pick-incorrect');
-            const adminMark = row.admin_overridden ? adminEditedBadgeHtml(row.admin_edited_at, true) + ' ' : '';
-            const label = `${g[`${row.answer}_team_abbr`] || row.answer} ${sideLine(p, row.answer)}`;
-            rowEl.innerHTML = `<span class="pick-row-who">${avatarHtml(row, 26)}<span>${escapeHtml(row.username)}</span></span><span class="pick-row-team">${adminMark}${escapeHtml(label)}</span>`;
-            revealPanel.appendChild(rowEl);
-          });
-        } catch (err) {
-          if (err.status === 403) {
-            revealPanel.innerHTML = `<div class="empty" style="padding:10px">${escapeHtml(err.message)}</div>`;
-          } else {
-            revealPanel.innerHTML = `<div class="error-msg">${escapeHtml(err.message)}</div>`;
-          }
-        }
-      });
-
-      return div;
-    }
-
-    // "3 pts" next to the kickoff/lock time, only for games and props worth
-    // more than the default 1 point.
+    // "3 pts" in the card's meta line, only for games and props worth more
+    // than the default 1 point.
     function pointsChipHtml(points) {
       return points > 1 ? ` <span class="pts-chip" title="Worth ${points} points">${points} pts</span>` : '';
     }
 
+    const svgIcon = (size, stroke, paths) =>
+      `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+    const ICON = {
+      lock: svgIcon(12, 3, '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+      unlock: svgIcon(12, 3, '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.6-1.7"/>'),
+      check: svgIcon(13, 3.4, '<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+      x: svgIcon(12, 3.4, '<path d="M6 6l12 12M18 6L6 18"/>'),
+      people: svgIcon(19, 2, '<path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1"/><circle cx="9.5" cy="7.5" r="3.5"/><path d="M21 19v-1a4 4 0 0 0-3-3.9M15.5 4.2a3.5 3.5 0 0 1 0 6.6"/>'),
+      chart: svgIcon(19, 2, '<path d="M5 20V11M10.5 20V5M16 20v-7M21 20H3"/>'),
+    };
+
+    // Where the player's pick on a team row stands. The marker at the end
+    // of the row: open padlock = picked but not locked in (faint green row),
+    // padlock = locked in (solid green), check / ✕ = graded right / wrong.
+    function rowState(picked, { locked, correct }) {
+      if (!picked) return { cls: '', icon: '', label: '' };
+      if (correct === 1) return { cls: 'won', icon: ICON.check, label: 'Correct' };
+      if (correct === 0) return { cls: 'lost', icon: ICON.x, label: 'Wrong' };
+      if (locked) return { cls: 'picked', icon: ICON.lock, label: 'Locked in' };
+      return { cls: 'pending', icon: ICON.unlock, label: 'Not locked in' };
+    }
+
+    // One team's row. t = { side, abbr, logo, rank, line, score }.
+    function bugRowHtml(t, picked, state, { disabled, final }) {
+      const st = rowState(picked, state);
+      const cls = ['bug-row', `${t.side}-btn`, st.cls || (final ? 'dim' : '')].filter(Boolean).join(' ');
+      return `
+        <button type="button" class="${cls}" data-answer="${t.side}" aria-pressed="${picked}" ${disabled ? 'disabled' : ''}>
+          ${t.logo ? `<img src="${escapeHtml(t.logo)}" alt="">` : ''}
+          <span class="bug-name">${t.rank ? `<span class="rank-badge">#${t.rank}</span>` : ''}<span class="abbr">${escapeHtml(t.abbr)}</span></span>
+          ${t.line != null ? `<span class="bug-line${t.line.startsWith('-') ? ' fav' : ''}">${t.line}</span>` : ''}
+          ${t.score != null ? `<span class="bug-score">${t.score}</span>` : ''}
+          <span class="bug-tick"${st.label ? ` role="img" aria-label="${st.label}" title="${st.label}"` : ''}>${st.icon}</span>
+        </button>`;
+    }
+
+    // Meta line: status (kickoff time / live clock / Final), then the kind
+    // of pick and any extras: "Sun, Nov 29, 1:00 PM · Straight · 2 pts".
+    function metaLeftHtml(g, kindHtml, extras) {
+      const status = g.status === 'final'
+        ? '<span class="meta-final">Final</span>'
+        : g.status === 'in_progress'
+          ? `<span class="meta-live">${escapeHtml(g.status_detail || 'Live')}</span>`
+          : `<span>${new Date(g.start_time).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>`;
+      return `${status}<span class="meta-sep">·</span>${kindHtml}${extras}`;
+    }
+
+    // A game or spread card: meta line with the picks/matchup buttons, both
+    // teams stacked in one box, then the two panels those buttons open.
+    function pickCardHtml(metaLeft, rows) {
+      return `
+        <div class="game-meta with-icons">
+          <span class="meta-left">${metaLeft}</span>
+          <span class="card-icons">
+            <button type="button" class="icon-btn reveal-btn" aria-expanded="false" aria-label="Everyone’s picks" title="Everyone’s picks">${ICON.people}</button>
+            <button type="button" class="icon-btn matchup-btn" aria-expanded="false" aria-label="Matchup" title="Matchup">${ICON.chart}</button>
+          </span>
+        </div>
+        <div class="bug">${rows}</div>
+        <div class="card-panels">
+          <div class="picks-reveal" style="display:none"></div>
+          <div class="matchup-panel" style="display:none"></div>
+        </div>`;
+    }
+
+    // The people button: everyone's picks on this game or spread, loaded the
+    // first time it opens. Pick-to-see: a 403 means "lock in your own pick
+    // first", so it's shown as a prompt, not an error.
+    function attachPicksReveal(card, url, emptyText, labelFor) {
+      const btn = card.querySelector('.reveal-btn');
+      const panel = card.querySelector('.picks-reveal');
+      let loaded = false;
+      btn.addEventListener('click', async () => {
+        const open = panel.style.display === 'none';
+        panel.style.display = open ? '' : 'none';
+        btn.setAttribute('aria-expanded', String(open));
+        if (!open || loaded) return;
+        panel.innerHTML = '<div class="empty" style="padding:10px">Loading…</div>';
+        try {
+          const { picks } = await api.get(url);
+          loaded = true;
+          if (picks.length === 0) {
+            panel.innerHTML = `<div class="empty" style="padding:10px">${emptyText}</div>`;
+            return;
+          }
+          panel.innerHTML = '';
+          picks.forEach((row) => {
+            const el = document.createElement('div');
+            el.className = 'pick-row';
+            if (row.is_correct === 1) el.classList.add('pick-correct');
+            if (row.is_correct === 0) el.classList.add('pick-incorrect');
+            const adminMark = row.admin_overridden ? adminEditedBadgeHtml(row.admin_edited_at, true) + ' ' : '';
+            el.innerHTML = `<span class="pick-row-who">${avatarHtml(row, 26)}<span>${escapeHtml(row.username)}</span></span><span class="pick-row-team">${adminMark}${escapeHtml(labelFor(row))}</span>`;
+            panel.appendChild(el);
+          });
+        } catch (err) {
+          panel.innerHTML = err.status === 403
+            ? `<div class="empty" style="padding:10px">${escapeHtml(err.message)}</div>`
+            : `<div class="error-msg">${escapeHtml(err.message)}</div>`;
+        }
+      });
+    }
+
+    // A team row's fields from a games row (scores only once it's started).
+    function teamFields(g, side, line = null) {
+      return {
+        side,
+        abbr: g[`${side}_team_abbr`] || g[`${side}_team`],
+        logo: g[`${side}_team_logo`],
+        rank: g[`${side}_rank`],
+        line,
+        score: g.status !== 'scheduled' ? g[`${side}_score`] : null,
+      };
+    }
+
+    // Straight-up game card.
     function renderGame(g) {
       const div = document.createElement('div');
       div.className = 'game';
-      if (g.my_pick_correct === 1) div.classList.add('graded-correct');
-      if (g.my_pick_correct === 0) div.classList.add('graded-incorrect');
       if (g.status === 'final') div.classList.add('game-final');
       if (g.status === 'in_progress') div.classList.add('game-live');
-
-      const kickoff = new Date(g.start_time);
-      const timeStr = kickoff.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-
-      const statusText = g.status === 'final'
-        ? `<span class="status-final">Final</span>`
-        : g.status === 'in_progress'
-          ? `<span class="lock live">${g.status_detail || 'In progress'}</span>`
-          : (g.locked
-              ? `<span class="lock">🔒 Locked</span>`
-              : (g.my_pick_locked
-                  ? `<span class="lock pick-locked-badge">🔒 Pick locked</span>`
-                  : `<span class="lock lock-open">Pick open</span>`));
-
-      const adminEditedBadge = g.my_pick_admin_overridden ? adminEditedBadgeHtml(g.my_pick_admin_edited_at) : '';
-
-      // ESPN reports 0-0 before kickoff; only show a score once there is one.
-      const showScores = g.status !== 'scheduled';
-
-      div.innerHTML = `
-        <div class="game-meta">
-          <span>${timeStr}${pointsChipHtml(g.points)}</span>
-          <span>${statusText}</span>
-        </div>
-        <div class="matchup">
-          <button class="team-btn away-btn ${g.my_pick === 'away' ? 'picked' : ''}" ${(g.locked || g.my_pick_locked) ? 'disabled' : ''}>
-            ${g.away_team_logo ? `<img src="${g.away_team_logo}" alt="">` : ''}
-            <span class="team-name">${g.away_rank ? `<span class="rank-badge">#${g.away_rank}</span>` : ''}<span class="abbr">${g.away_team_abbr || g.away_team}</span></span>
-            ${showScores && g.away_score !== null ? `<span class="score">${g.away_score}</span>` : ''}
-          </button>
-          <span class="at-sign">@</span>
-          <button class="team-btn right-side home-btn ${g.my_pick === 'home' ? 'picked' : ''}" ${(g.locked || g.my_pick_locked) ? 'disabled' : ''}>
-            ${g.home_team_logo ? `<img src="${g.home_team_logo}" alt="">` : ''}
-            <span class="team-name">${g.home_rank ? `<span class="rank-badge">#${g.home_rank}</span>` : ''}<span class="abbr">${g.home_team_abbr || g.home_team}</span></span>
-            ${showScores && g.home_score !== null ? `<span class="score">${g.home_score}</span>` : ''}
-          </button>
-        </div>
-      `;
-
       div.dataset.gameId = g.id;
 
-      // Once the game is final, ring the winning team in gold — even if the
-      // player didn't pick it — so the correct pick stands out next to a
-      // wrong (red) one. Ties have no correct side.
-      if (g.status === 'final' && (g.winner === 'home' || g.winner === 'away')) {
-        div.querySelector(g.winner === 'home' ? '.home-btn' : '.away-btn').classList.add('correct-pick');
-      }
+      const state = { locked: g.locked || g.my_pick_locked, correct: g.my_pick_correct };
+      const opts = { disabled: g.locked || g.my_pick_locked, final: g.status === 'final' };
+      const extras = pointsChipHtml(g.points) + (g.my_pick_admin_overridden ? ` ${adminEditedBadgeHtml(g.my_pick_admin_edited_at)}` : '');
+      div.innerHTML = pickCardHtml(
+        metaLeftHtml(g, '<span class="kind-straight">Straight</span>', extras),
+        bugRowHtml(teamFields(g, 'away'), g.my_pick === 'away', state, opts)
+          + bugRowHtml(teamFields(g, 'home'), g.my_pick === 'home', state, opts)
+      );
 
-      // Everyone's picks are visible on any game at any time — not just
-      // after it locks. The pick buttons themselves stay disabled once
-      // locked (handled below), but the reveal panel is always available.
-      const revealWrap = document.createElement('div');
-      revealWrap.className = 'picks-reveal-wrap';
-      revealWrap.innerHTML = `
-        <div class="picks-reveal-footer">
-          <div class="picks-reveal-footer-left">
-            <button class="reveal-btn">Show picks ▾</button>
-            ${adminEditedBadge}
-          </div>
-          <button class="reveal-btn matchup-btn" aria-expanded="false">View matchup ▾</button>
-        </div>
-        <div class="picks-reveal" style="display:none"></div>
-        <div class="matchup-panel" style="display:none"></div>
-      `;
-      div.appendChild(revealWrap);
-
-      attachMatchup(revealWrap, g, g.id);
-
-      const revealBtn = revealWrap.querySelector('.reveal-btn');
-      const revealPanel = revealWrap.querySelector('.picks-reveal');
-      let loaded = false;
-
-      revealBtn.addEventListener('click', async () => {
-        const isOpen = revealPanel.style.display !== 'none';
-        if (isOpen) {
-          revealPanel.style.display = 'none';
-          revealBtn.textContent = 'Show picks ▾';
-          return;
-        }
-        revealBtn.textContent = 'Hide picks ▴';
-        revealPanel.style.display = '';
-        if (loaded) return;
-        revealPanel.innerHTML = '<div class="empty" style="padding:10px">Loading…</div>';
-        try {
-          const { picks } = await api.get(`/api/games/${g.id}/picks`);
-          loaded = true;
-          if (picks.length === 0) {
-            revealPanel.innerHTML = '<div class="empty" style="padding:10px">No one has picked this game yet.</div>';
-            return;
-          }
-          revealPanel.innerHTML = '';
-          picks.forEach((p) => {
-            const row = document.createElement('div');
-            row.className = 'pick-row';
-            if (p.is_correct === 1) row.classList.add('pick-correct');
-            if (p.is_correct === 0) row.classList.add('pick-incorrect');
-            const teamLabel = p.pick === 'home' ? (g.home_team_abbr || g.home_team) : (g.away_team_abbr || g.away_team);
-            const adminMark = p.admin_overridden ? adminEditedBadgeHtml(p.admin_edited_at, true) + ' ' : '';
-            row.innerHTML = `<span class="pick-row-who">${avatarHtml(p, 26)}<span>${escapeHtml(p.username)}</span></span><span class="pick-row-team">${adminMark}${teamLabel}</span>`;
-            revealPanel.appendChild(row);
-          });
-        } catch (err) {
-          if (err.status === 403) {
-            // Pick-to-see: they haven't locked in their own pick on this
-            // game yet, so this isn't really an error — just a prompt.
-            revealPanel.innerHTML = `<div class="empty" style="padding:10px">${err.message}</div>`;
-          } else {
-            revealPanel.innerHTML = `<div class="error-msg">${err.message}</div>`;
-          }
-        }
-      });
-
-      const awayBtn = div.querySelector('.away-btn');
-      const homeBtn = div.querySelector('.home-btn');
-      if (!g.locked && !g.my_pick_locked) {
-        awayBtn.addEventListener('click', () => makePick(g.id, 'away', div));
-        homeBtn.addEventListener('click', () => makePick(g.id, 'home', div));
+      attachPicksReveal(div, `/api/games/${g.id}/picks`, 'No one has picked this game yet.',
+        (row) => g[`${row.pick}_team_abbr`] || g[`${row.pick}_team`]);
+      attachMatchup(div, g, g.id);
+      if (!opts.disabled) {
+        div.querySelectorAll('[data-answer]').forEach((b) => b.addEventListener('click', () => makePick(g, b.dataset.answer, div)));
       }
       return div;
     }
 
-    // Wires up the "View matchup" button and panel inside a card's footer.
+    // Spread pick card: same layout, with each team's line. Locks at kickoff
+    // and grades itself from the final score.
+    function renderSpreadProp(p) {
+      const g = p.game;
+      const div = document.createElement('div');
+      div.className = 'game spread-game';
+      if (g.status === 'final' || p.status === 'closed') div.classList.add('game-final');
+      if (g.status === 'in_progress') div.classList.add('game-live');
+
+      const state = { locked: p.locked || p.my_answer_locked, correct: p.my_answer_correct };
+      const opts = { disabled: p.locked || p.my_answer_locked, final: g.status === 'final' || p.status === 'closed' };
+      const kind = '<span class="kind-spread">Spread</span>'
+        + (p.alt_line ? '<span class="meta-sep">·</span><span class="kind-alt" title="Differs from ESPN’s current line">Alt line</span>' : '');
+      const extras = pointsChipHtml(p.points) + (p.my_answer_admin_overridden ? ` ${adminEditedBadgeHtml(p.my_answer_admin_edited_at)}` : '');
+      div.innerHTML = pickCardHtml(
+        metaLeftHtml(g, kind, extras),
+        bugRowHtml(teamFields(g, 'away', sideLine(p, 'away')), p.my_answer === 'away', state, opts)
+          + bugRowHtml(teamFields(g, 'home', sideLine(p, 'home')), p.my_answer === 'home', state, opts)
+      );
+
+      attachPicksReveal(div, `/api/props/${p.id}/picks`, 'No one has picked this spread yet.',
+        (row) => `${g[`${row.answer}_team_abbr`] || row.answer} ${sideLine(p, row.answer)}`);
+      attachMatchup(div, g, `spread:${p.id}`);
+      if (!opts.disabled) {
+        div.querySelectorAll('[data-answer]').forEach((b) => b.addEventListener('click', () => makeSpreadPick(p, b.dataset.answer, div)));
+      }
+      return div;
+    }
+
+    // Wires up the matchup button and panel inside a card.
     // `key` names the card in openMatchups (a game id, or "spread:<prop id>"
     // for a spread pick) so an open panel survives the 30s rebuild.
-    function attachMatchup(revealWrap, g, key) {
-      const matchupBtn = revealWrap.querySelector('.matchup-btn');
-      const matchupPanel = revealWrap.querySelector('.matchup-panel');
+    function attachMatchup(card, g, key) {
+      const matchupBtn = card.querySelector('.matchup-btn');
+      const matchupPanel = card.querySelector('.matchup-panel');
       const setMatchupOpen = (open) => {
         matchupPanel.style.display = open ? '' : 'none';
-        matchupBtn.textContent = open ? 'Hide matchup ▴' : 'View matchup ▾';
         matchupBtn.setAttribute('aria-expanded', String(open));
         if (open) openMatchups.add(key); else openMatchups.delete(key);
       };
@@ -890,38 +773,44 @@
       return `<div class="mu-cols">${col('away', data.away)}${col('home', data.home)}</div>${noLine}`;
     }
 
-    // Optimistically updates just the one game row instead of reloading the
-    // whole list, so picking doesn't cause a visible full-screen refresh.
-    async function makePick(gameId, pick, rowEl) {
-      const awayBtn = rowEl.querySelector('.away-btn');
-      const homeBtn = rowEl.querySelector('.home-btn');
-      const prevAway = awayBtn.classList.contains('picked');
-      const prevHome = homeBtn.classList.contains('picked');
-
-      // Tapping the side that's already selected clears the pick, so a
-      // misclick doesn't force you to leave one team or the other picked.
-      const deselect = (pick === 'away' && prevAway) || (pick === 'home' && prevHome);
-
-      awayBtn.classList.toggle('picked', !deselect && pick === 'away');
-      homeBtn.classList.toggle('picked', !deselect && pick === 'home');
+    // Tapping a team picks it; tapping your current pick clears it. The card
+    // redraws straight away (open padlock on the new pick) and rolls back if
+    // the save fails. `g` is the game's entry in currentGames.
+    async function makePick(g, pick, card) {
+      const prev = { my_pick: g.my_pick, my_pick_locked: g.my_pick_locked, my_pick_admin_overridden: g.my_pick_admin_overridden };
+      const deselect = g.my_pick === pick;
+      Object.assign(g, { my_pick: deselect ? null : pick, my_pick_locked: false, my_pick_admin_overridden: false });
+      const fresh = renderGame(g);
+      card.replaceWith(fresh);
+      updateLockBar();
       picksMsg.innerHTML = '';
-
       try {
-        if (deselect) {
-          await api.del('/api/picks', { game_id: gameId });
-        } else {
-          await api.post('/api/picks', { game_id: gameId, pick });
-        }
-        const cached = currentGames.find((g) => g.id === gameId);
-        if (cached) {
-          cached.my_pick = deselect ? null : pick;
-          cached.my_pick_locked = false;
-          updateLockBar();
-        }
+        if (deselect) await api.del('/api/picks', { game_id: g.id });
+        else await api.post('/api/picks', { game_id: g.id, pick });
       } catch (err) {
-        // revert the optimistic change on failure
-        awayBtn.classList.toggle('picked', prevAway);
-        homeBtn.classList.toggle('picked', prevHome);
+        Object.assign(g, prev);
+        fresh.replaceWith(renderGame(g));
+        updateLockBar();
+        picksMsg.innerHTML = `<div class="error-msg">${err.message}</div>`;
+      }
+    }
+
+    // Same for a spread pick. `p` is its entry in currentProps.
+    async function makeSpreadPick(p, side, card) {
+      const prev = { my_answer: p.my_answer, my_answer_locked: p.my_answer_locked, my_answer_admin_overridden: p.my_answer_admin_overridden };
+      const deselect = p.my_answer === side;
+      Object.assign(p, { my_answer: deselect ? null : side, my_answer_locked: false, my_answer_admin_overridden: false });
+      const fresh = renderSpreadProp(p);
+      card.replaceWith(fresh);
+      updateLockBar();
+      picksMsg.innerHTML = '';
+      try {
+        if (deselect) await api.del('/api/props/pick', { prop_id: p.id });
+        else await api.post('/api/props/pick', { prop_id: p.id, answer: side });
+      } catch (err) {
+        Object.assign(p, prev);
+        fresh.replaceWith(renderSpreadProp(p));
+        updateLockBar();
         picksMsg.innerHTML = `<div class="error-msg">${err.message}</div>`;
       }
     }

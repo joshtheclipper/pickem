@@ -312,7 +312,6 @@ a { color: var(--accent-text); }
 .game-meta .lock { color: var(--dim); border: 1px solid var(--line2); }
 .chip.chip-muted { color: var(--dim); border: 1px solid var(--line2); }
 .chip.chip-cyan { color: var(--cyan); background: var(--cyan-soft); }
-.game-meta .lock.lock-open { color: var(--accent-text); background: var(--accent-soft); border-color: transparent; }
 .game-meta .status-final { color: var(--dim); border: 1px solid var(--line2); }
 .game-meta .lock.live { color: var(--on-red); background: var(--red); border-color: transparent; }
 .game-meta .lock.live::before {
@@ -327,76 +326,123 @@ a { color: var(--accent-text); }
   50% { opacity: 0.3; }
 }
 
-.matchup {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr);
-  align-items: center;
-  padding: 10px 12px 12px;
-  gap: 4px;
+/* --- Game & spread pick cards ---
+   Both teams stack in one box, one full-width row each. The marker at the
+   end of the row you picked shows where the pick stands: open padlock =
+   picked but not locked in (faint green row), padlock = locked in (solid
+   green), check / ✕ = graded right (green) / wrong (red). */
+.game-meta.with-icons { padding: 6px 4px 0 12px; }
+.meta-left { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.meta-left .pts-chip { margin-left: 0; }
+.meta-sep { color: var(--faint); }
+.meta-final { font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.meta-live { display: inline-flex; align-items: center; gap: 5px; color: var(--red); font-weight: 800; }
+.meta-live::before {
+  content: '';
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--red);
+  animation: live-pulse 1.4s ease-in-out infinite;
 }
-
-.team-btn {
-  display: flex; align-items: center; gap: 10px;
-  min-width: 0;
-  min-height: 58px;
-  background: var(--surface2);
-  border: 1.5px solid var(--line2);
-  border-radius: 12px;
-  padding: 8px 12px;
+.kind-straight { color: var(--accent-text); font-weight: 800; }
+.kind-spread { color: var(--cyan); font-weight: 800; }
+.kind-alt { color: var(--orange); font-weight: 800; }
+.card-icons { display: inline-flex; flex-shrink: 0; }
+.icon-btn {
+  width: 44px; height: 40px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 10px;
+  background: none; color: var(--dim);
   cursor: pointer;
+}
+.icon-btn:hover { color: var(--text); }
+.icon-btn[aria-expanded="true"] { color: var(--accent-text); background: var(--accent-soft); }
+
+.bug {
+  margin: 4px 12px 12px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface2);
+}
+.bug-row {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 6px 12px;
+  background: transparent;
+  border: 0;
   color: var(--text);
   text-align: left;
-  transition: border-color 0.12s, background 0.12s;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.12s;
 }
-.team-btn:hover:not(:disabled) { border-color: var(--accent-border); }
-.team-btn:disabled { cursor: default; }
-.game.game-final .team-btn:disabled { color: var(--dim); }
-.team-btn.picked,
-.game.game-final .team-btn.picked:disabled { background: var(--accent); color: var(--on-accent); border-color: var(--accent-border); }
-/* Once graded: a correct pick stays lime; a wrong one turns red. */
-.game.graded-incorrect .team-btn.picked,
-.game.graded-incorrect .team-btn.picked:disabled { background: var(--wrong); border-color: var(--wrong); color: #fff; }
-.game.graded-incorrect .team-btn.picked .rank-badge { color: #fff; }
-/* Cyan ring on the correct side once it's graded — shown whether or not
-   the player chose it, so the right answer reads clearly next to a wrong
-   (red) pick. box-shadow so nothing shifts in the layout. */
-.game.game-final .team-btn.correct-pick:disabled,
-.prop.graded .prop-btn.correct-pick:disabled {
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 2px var(--cyan);
-  color: var(--text);
-}
-.game.game-final .team-btn.correct-pick.picked:disabled,
-.prop.graded .prop-btn.correct-pick.picked:disabled { color: var(--on-accent); }
-.team-btn img { width: 30px; height: 30px; object-fit: contain; flex-shrink: 0; }
-/* Top 25 rank sits in small type above the team name, so the name gets the
-   button's full width. index.html's fitTeamNames() shrinks a name that
-   still doesn't fit next to a score. */
-.team-btn .team-name { display: flex; flex-direction: column; min-width: 0; }
-.team-btn .team-name .rank-badge {
-  font-family: var(--font-body);
-  font-size: 0.66rem;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: 0.06em;
-  margin-bottom: 1px;
-}
-.team-btn.picked .team-name .rank-badge { opacity: 0.75; }
-.team-btn .team-name .abbr { line-height: 1; }
-.team-btn .abbr {
+.bug-row + .bug-row { border-top: 1px solid var(--line2); }
+.bug-row:hover:not(:disabled) { background: var(--accent-soft); }
+.bug-row:disabled { cursor: default; }
+.bug-row img { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; }
+.bug-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+.bug-name .abbr {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 1.45rem;
+  font-size: 1.35rem;
+  line-height: 1.1;
   letter-spacing: 0.02em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.rank-badge { color: var(--accent-text); font-weight: 700; font-size: 0.8em; }
-.team-btn.picked .rank-badge { color: var(--on-accent); }
-.team-btn .score { font-family: var(--font-display); font-weight: 700; font-size: 1.75rem; margin-left: auto; }
+.bug-name .rank-badge { font-family: var(--font-body); font-size: 0.68rem; font-weight: 800; }
+.bug-line {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.bug-line.fav { color: var(--accent-text); }
+.bug-score { font-family: var(--font-display); font-weight: 700; font-size: 1.5rem; min-width: 24px; text-align: right; font-variant-numeric: tabular-nums; }
+.bug-tick {
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 2px solid var(--line2);
+}
+/* A finished game's team you didn't pick */
+.bug-row.dim { color: var(--dim); }
+/* Picked, not locked in yet */
+.bug-row.pending { background: var(--accent-soft); color: var(--accent-text); }
+.bug-row.pending .bug-tick { border-color: var(--accent-border); }
+/* Locked in, or graded right */
+.bug-row.picked, .bug-row.won { background: var(--accent); color: var(--on-accent); }
+.bug-row.picked .bug-tick, .bug-row.won .bug-tick { border: 0; background: var(--on-accent); color: var(--accent); }
+.bug-row.picked .bug-line, .bug-row.won .bug-line { background: var(--on-accent); color: var(--accent); }
+/* Graded wrong */
+.bug-row.lost { background: var(--wrong); color: #fff; }
+.bug-row.lost .bug-tick { border: 0; background: #fff; color: var(--wrong); }
+.bug-row.lost .bug-line { background: rgba(0, 0, 0, 0.25); color: #fff; }
+.bug-row.picked .rank-badge, .bug-row.won .rank-badge, .bug-row.lost .rank-badge { color: inherit; opacity: 0.8; }
 
-.at-sign { text-align: center; color: var(--faint); font-size: 0.75rem; font-weight: 800; }
+/* Yes/no props: cyan ring on the right answer once graded, so it reads
+   clearly next to a wrong (red) pick. box-shadow so nothing shifts. */
+.prop.graded .prop-btn.correct-pick:disabled {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 2px var(--cyan);
+  color: var(--text);
+}
+.prop.graded .prop-btn.correct-pick.picked:disabled { color: var(--on-accent); }
+
+/* The picks / matchup panels the meta-line buttons open */
+.card-panels { padding: 0 12px; }
+.card-panels > .picks-reveal, .card-panels > .matchup-panel { margin: 0 0 12px; }
+
+.rank-badge { color: var(--accent-text); font-weight: 700; font-size: 0.8em; }
 
 /* --- Other players' picks reveal --- */
 .picks-reveal-wrap { padding: 0 12px 12px; }
@@ -470,7 +516,6 @@ a { color: var(--accent-text); }
   font-size: 0.75rem; font-weight: 600; color: var(--dim); margin-bottom: 10px;
 }
 .prop-status .status-final { color: var(--dim); border: 1px solid var(--line2); }
-.prop-pick-locked-badge { color: var(--dim); }
 
 /* "3 pts" badge on games/props worth more than 1 point */
 .pts-chip {
@@ -851,15 +896,6 @@ a { color: var(--accent-text); }
   .scorebar .brand { font-size: 1.6rem; }
   .scorebar nav a { padding: 8px 8px; }
 }
-/* Only the tiniest screens (320px, e.g. the original iPhone SE) shrink the
-   team logos: with a score showing there's no room for a readable name next
-   to a full-size logo. Every other phone keeps full-size logos and lets
-   fitTeamNames() in index.html shrink a long name instead. */
-@media (max-width: 340px) {
-  .team-btn { gap: 6px; padding: 8px 8px; }
-  .team-btn img { width: 24px; height: 24px; }
-}
-
 /* --- Floating action bar (shared pattern: admin's "save selected games",
    player's "lock in picks") --- */
 .floating-save-bar {
@@ -1081,18 +1117,3 @@ button.admin-edited-badge:focus-visible { outline: 2px solid var(--red); outline
   .mu-rec { font-size: 2rem; }
 }
 
-/* --- Spread pick cards (laid out like .game) --- */
-.spread-meta-right { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.chip.alt-line-chip { color: var(--orange); background: var(--orange-soft); }
-.team-btn .spread-line {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 0.85rem;
-  line-height: 1.1;
-  margin-top: 2px;
-  color: var(--dim);
-  font-variant-numeric: tabular-nums;
-}
-.team-btn .spread-line.fav { color: var(--accent-text); }
-.team-btn.picked .spread-line,
-.game.graded-incorrect .team-btn.picked .spread-line { color: inherit; opacity: 0.85; }

@@ -1,6 +1,6 @@
 const db = require('../db/db');
 const { fetchScoreboard } = require('./espn');
-const { spreadWinner } = require('./spread');
+const { spreadWinner, isAltLine } = require('./spread');
 
 /**
  * Grades every open spread pick whose game is final: closes the prop with
@@ -39,6 +39,26 @@ function syncSpreadLockTimes() {
      WHERE kind = 'spread' AND status = 'open'
        AND locks_at IS NOT (SELECT start_time FROM games WHERE games.id = props.game_id)`
   ).run();
+}
+
+// ESPN's line moves during the week, so re-check each spread pick's ALT LINE
+// flag against the current one until kickoff. After that the flag freezes on
+// the last line ESPN posted (the sync keeps it once ESPN drops the odds).
+function syncSpreadAltLines() {
+  const open = db
+    .prepare(
+      `SELECT pr.id, pr.home_line, pr.alt_line, g.odds_summary, g.home_team_abbr, g.away_team_abbr
+       FROM props pr JOIN games g ON g.id = pr.game_id
+       WHERE pr.kind = 'spread' AND pr.status = 'open' AND pr.home_line IS NOT NULL AND g.status = 'scheduled'`
+    )
+    .all();
+  const setAlt = db.prepare('UPDATE props SET alt_line = ? WHERE id = ?');
+  db.transaction(() => {
+    for (const pr of open) {
+      const alt = isAltLine(pr.home_line, pr) ? 1 : 0;
+      if (alt !== pr.alt_line) setAlt.run(alt, pr.id);
+    }
+  })();
 }
 
 /**
@@ -120,6 +140,7 @@ async function syncAndGrade() {
   tx(finalGames);
 
   syncSpreadLockTimes();
+  syncSpreadAltLines();
   const gradedSpreads = gradeSpreadProps();
 
   return { updatedGames, gradedPicks, gradedSpreads, checkedGroups: pendingGames.length };

@@ -154,8 +154,9 @@ CREATE TABLE IF NOT EXISTS props (
   -- pick is created; later ESPN line moves don't change it.
   game_id INTEGER REFERENCES games(id),
   home_line REAL,
-  -- 1 when the admin set a line different from ESPN's at creation time.
-  -- Players see an ALT LINE badge.
+  -- 1 while the line differs from ESPN's current line for the game. The
+  -- score sync re-checks it as ESPN's line moves, up to kickoff. Players see
+  -- an ALT LINE badge.
   alt_line INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

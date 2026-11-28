@@ -236,6 +236,9 @@
 }
 .spread-result:hover { background: var(--surface2); }
 .spread-result.selected { background: var(--surface2); border-color: var(--accent-border); }
+/* Already has a spread pick this week */
+.spread-result:disabled { cursor: default; opacity: 0.45; }
+.spread-result:disabled:hover { background: transparent; }
 .spread-result .m { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; }
 .spread-result .s { font-size: 0.75rem; color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; }
 

@@ -11,8 +11,8 @@
      every navigation between pages flashes white while that chain resolves. -->
 <script src="/js/theme.js"></script>
 <style>html{background:#0a0d10}html[data-theme=light]{background:#eef1f4}</style>
-<link rel="stylesheet" href="/css/style.css?v=2026-11-03e">
-<link rel="stylesheet" href="/css/admin-improvements.css?v=2026-11-03e">
+<link rel="stylesheet" href="/css/style.css?v=2026-11-27b">
+<link rel="stylesheet" href="/css/admin-improvements.css?v=2026-11-27">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -456,6 +456,9 @@
     let spreadGameId = null;
     let spreadHomeLine = null;
     let spreadLadderCenter = -0.5;
+    // ESPN event ids of games that already have a spread pick this week
+    // (filled by loadAdminProps). Only one spread pick per game.
+    let spreadTakenIds = new Set();
 
     function isHalfPoint(n) {
       return n !== null && Math.abs(n) < 100 && Math.abs(n * 2) % 2 === 1;
@@ -497,7 +500,7 @@
     function renderSpreadGameOptions() {
       const box = document.getElementById('spreadGameResults');
       const open = openSpreadGames();
-      if (spreadGameId && !fetchedGames.some((g) => g.espn_event_id === spreadGameId)) spreadGameId = null;
+      if (spreadGameId && (!fetchedGames.some((g) => g.espn_event_id === spreadGameId) || spreadTakenIds.has(spreadGameId))) spreadGameId = null;
       box.innerHTML = '';
       if (!open.length) {
         box.innerHTML = `<div class="spread-results-empty">${fetchedGames.length ? 'No upcoming games match.' : 'Loading games…'}</div>`;
@@ -515,9 +518,11 @@
           b.setAttribute('aria-pressed', String(g.espn_event_id === spreadGameId));
           const t = new Date(g.start_time).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
           const espn = espnHomeLine(g);
+          const taken = spreadTakenIds.has(g.espn_event_id);
           b.innerHTML = `<span class="m">${escapeHtml(spreadGameLabel(g))}</span>`
-            + `<span class="s">${escapeHtml(t)}<br>${espn === null ? 'No line' : `ESPN ${escapeHtml(favLabel(g, espn))}`}</span>`;
-          b.addEventListener('click', () => selectSpreadGame(g.espn_event_id));
+            + `<span class="s">${escapeHtml(t)}<br>${taken ? 'Spread added' : espn === null ? 'No line' : `ESPN ${escapeHtml(favLabel(g, espn))}`}</span>`;
+          if (taken) b.disabled = true;
+          else b.addEventListener('click', () => selectSpreadGame(g.espn_event_id));
           box.appendChild(b);
         });
       };
@@ -615,12 +620,27 @@
 
     // Typing a team that matches just one game selects it.
     document.getElementById('spreadGameSearch').addEventListener('input', () => {
-      const open = openSpreadGames();
+      const open = openSpreadGames().filter((g) => !spreadTakenIds.has(g.espn_event_id));
       if (open.length === 1 && open[0].espn_event_id !== spreadGameId) selectSpreadGame(open[0].espn_event_id);
       else renderSpreadGameOptions();
     });
 
+    // A second tap while the first add is still saving would post it twice.
+    let addingProp = false;
     document.getElementById('addPropBtn').addEventListener('click', async () => {
+      if (addingProp) return;
+      addingProp = true;
+      const btn = document.getElementById('addPropBtn');
+      btn.disabled = true;
+      try {
+        await addProp();
+      } finally {
+        addingProp = false;
+        btn.disabled = false;
+      }
+    });
+
+    async function addProp() {
       const msg = document.getElementById('propsMsg');
       const points = readPoints(document.getElementById('propPoints'));
       if (points === null) {
@@ -639,6 +659,7 @@
         try {
           await api.post('/api/admin/props', { kind: 'spread', league, week, season_year: year, game, home_line, points });
           document.getElementById('propPoints').value = '1';
+          spreadTakenIds.add(game.espn_event_id);
           clearSpreadForm();
           msg.innerHTML = '<div class="ok-msg">Spread pick added.</div>';
           loadAdminProps();
@@ -665,13 +686,15 @@
       } catch (err) {
         msg.innerHTML = `<div class="error-msg">${err.message}</div>`;
       }
-    });
+    }
 
     async function loadAdminProps() {
       const list = document.getElementById('adminPropsList');
       list.innerHTML = '<div class="empty">Loading…</div>';
       try {
         const { props } = await api.get(`/api/admin/props?league=${league}&week=${week}&year=${year}`);
+        spreadTakenIds = new Set(props.filter((p) => p.kind === 'spread' && p.espn_event_id).map((p) => p.espn_event_id));
+        if (propKind === 'spread') renderSpreadGameOptions();
         // Keep the Manage picks tab in step with added/edited/graded props,
         // unless that would throw away prop edits the admin hasn't saved.
         if (![...pendingAdminEdits.values()].some((e) => e.prop_id)) loadManagePropPicks();

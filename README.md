@@ -26,8 +26,11 @@ account required beyond a place to host it.
   source for arbitrary questions.
 - **Spread picks.** On the Props tab, an admin can switch to **Spread pick**, choose any upcoming
   game that week (in the slate or not), and post it against a half-point line. The line fills in
-  from ESPN and can be changed; a changed line shows players an **ALT LINE** badge. Spread picks
-  look like game cards, lock at kickoff, and grade themselves from the final score.
+  from ESPN and can be changed. Players see an **ALT LINE** badge whenever the pick's line differs
+  from ESPN's current line, re-checked as ESPN's line moves until kickoff. One spread pick per game.
+  Spread picks look like game cards (tagged **Spread**, regular games **Straight**), sit in the
+  games list in kickoff order below the prop questions, lock at kickoff, and grade themselves from
+  the final score.
 - **AP Top 25 badges & betting lines.** When ESPN reports a team as ranked or provides a spread /
   over-under, it's shown next to the matchup for context. Grading is always straight-up by winner,
   never against the spread.
@@ -257,7 +260,7 @@ You can revisit a week anytime to add more games — already-saved games aren't 
   arbitrary yes/no questions.
 - **Spreads/AP rankings** are shown for context only on regular game picks, which are always
   graded straight-up by winner. Only spread picks are graded against a line, and that line is
-  fixed when the pick is posted.
+  fixed when the pick is posted (ESPN line moves only change the ALT LINE badge).
 - **PINs** are hashed with bcrypt before storage, never stored in plain text. That said, this is a
   friend-group app, not a bank — keep PINs simple, but don't reuse a sensitive password as one.
 - **Data** lives in a single SQLite file at `data/pickem.db` (or wherever `DB_PATH` points). Back
