@@ -160,12 +160,31 @@ router.post('/select-games', requireAdmin, (req, res) => {
   res.json({ ok: true, saved: games.length });
 });
 
-// POST /api/admin/remove-game { id }
+// POST /api/admin/remove-game { id | espn_event_id, force? }
+// Takes a game out of the slate. Picks already made on it would still count
+// in the standings, so once there are any this needs force, which deletes
+// them too — the client confirms that with the admin first, same as
+// /props/remove.
 router.post('/remove-game', requireAdmin, (req, res) => {
-  const { id } = req.body || {};
-  if (!id) return res.status(400).json({ error: 'id is required' });
-  db.prepare('UPDATE games SET included = 0 WHERE id = ?').run(id);
-  res.json({ ok: true });
+  const { id, espn_event_id, force } = req.body || {};
+  if (!id && !espn_event_id) return res.status(400).json({ error: 'id or espn_event_id is required' });
+  const game = id
+    ? db.prepare('SELECT id, away_team_abbr, home_team_abbr FROM games WHERE id = ?').get(id)
+    : db.prepare('SELECT id, away_team_abbr, home_team_abbr FROM games WHERE espn_event_id = ?').get(String(espn_event_id));
+  if (!game) return res.status(404).json({ error: 'Game not found' });
+
+  const pickCount = db.prepare('SELECT COUNT(*) AS c FROM picks WHERE game_id = ?').get(game.id).c;
+  if (pickCount > 0 && !force) {
+    return res.status(400).json({
+      error: `${game.away_team_abbr} @ ${game.home_team_abbr} has ${pickCount} pick${pickCount === 1 ? '' : 's'} on it. Removing it also deletes those picks.`,
+      needs_force: true,
+    });
+  }
+  db.transaction(() => {
+    if (pickCount > 0) db.prepare('DELETE FROM picks WHERE game_id = ?').run(game.id);
+    db.prepare('UPDATE games SET included = 0 WHERE id = ?').run(game.id);
+  })();
+  res.json({ ok: true, deleted_picks: pickCount });
 });
 
 // POST /api/admin/sync - manually trigger a score sync + grading pass

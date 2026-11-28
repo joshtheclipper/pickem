@@ -11,6 +11,7 @@ const api = {
     if (!res.ok) {
       const err = new Error(data.error || `Request failed (${res.status})`);
       err.status = res.status;
+      err.data = data; // the whole error body, e.g. { needs_force: true }
       throw err;
     }
     return data;

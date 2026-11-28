@@ -11,8 +11,8 @@
      every navigation between pages flashes white while that chain resolves. -->
 <script src="/js/theme.js"></script>
 <style>html{background:#0a0d10}html[data-theme=light]{background:#eef1f4}</style>
-<link rel="stylesheet" href="/css/style.css?v=2026-11-27b">
-<link rel="stylesheet" href="/css/admin-improvements.css?v=2026-11-27">
+<link rel="stylesheet" href="/css/style.css?v=2026-11-27c">
+<link rel="stylesheet" href="/css/admin-improvements.css?v=2026-11-27e">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -35,7 +35,6 @@
 
     <div class="tabbar" id="adminSubtabs">
       <button class="league-tab active" data-admin-tab="picks">Games</button>
-      <button class="league-tab" data-admin-tab="props">Props/Spreads</button>
       <button class="league-tab" data-admin-tab="manage">Manage Picks</button>
       <button class="league-tab" data-admin-tab="players">Players</button>
     </div>
@@ -52,15 +51,23 @@
     </div>
 
     <div id="adminTabPicks" class="admin-tab-panel">
-      <h2 style="margin:20px 0 4px">Set the weekly slate</h2>
-      <div style="color:var(--chalk-dim);font-size:0.85rem;margin-bottom:18px">
-        Switching league or week automatically pulls the latest schedule from ESPN. Choose the
-        10–15 games for the challenge and save. <span class="pill ranked">Top 25</span> and
-        <span class="pill close">Close game</span> (spread of 3 or fewer) are flagged to help you
-        spot notable matchups. Set <strong>Pts</strong> to make a game worth more than 1 point;
-        changing it on a game that's already graded updates the standings right away.
+      <h2 style="margin:20px 0 4px">Build the week</h2>
+      <div style="color:var(--chalk-dim);font-size:0.85rem;margin-bottom:12px">
+        Tap a game to make it a straight pick, a spread pick or both, and set what each is worth.
+        Changes to games save together when you tap <strong>Save slate</strong>; props save from their
+        own sheet. <span class="pill ranked">Top 25</span> and
+        <span class="pill close">Close game</span> (spread of 3 or fewer) flag notable matchups.
       </div>
+      <div class="week-summary" id="weekSummary"></div>
+      <div id="adminMsg"></div>
 
+      <div class="slate-section-head">
+        <span class="section-label">Props</span>
+        <button type="button" class="btn secondary tiny" id="addPropBtn">+ Add prop</button>
+      </div>
+      <div id="adminPropsList"></div>
+
+      <div class="slate-section-head"><span class="section-label">Games from ESPN</span></div>
       <!-- Narrow the ESPN list. Team search works in every league and filters
            checked games too; Top 25 and conference are NCAAB only (a week can
            have 400+ Division I games) and always leave checked games visible. -->
@@ -81,54 +88,7 @@
         <span id="selectedCount" style="align-self:center;color:var(--chalk-dim);font-size:0.85rem;margin-left:auto"></span>
       </div>
 
-      <div id="adminMsg"></div>
       <div id="adminGamesList"></div>
-    </div>
-
-    <div id="adminTabProps" class="admin-tab-panel" style="display:none">
-      <div class="section-label" style="margin-top:20px">Props/Spreads — <span id="propsSectionLabel">NFL Week 1</span></div>
-      <div class="prop-form">
-        <div class="seg prop-kind-toggle" role="tablist" aria-label="Pick type">
-          <button type="button" class="league-tab active" data-prop-kind="prop" role="tab" aria-selected="true">Prop pick</button>
-          <button type="button" class="league-tab" data-prop-kind="spread" role="tab" aria-selected="false">Spread pick</button>
-        </div>
-
-        <div id="propFormFields">
-          <textarea id="propQuestion" placeholder="e.g. Will there be a game-winning score in the final 2 minutes this week?"></textarea>
-        </div>
-
-        <!-- Spread pick: type a team to find the game, then pick the line from
-             the ladder (ESPN's line is preselected). Locks at kickoff and
-             grades itself from the final score. -->
-        <div id="spreadFormFields" hidden>
-          <div class="field">
-            <label for="spreadGameSearch">Game</label>
-            <input type="search" id="spreadGameSearch" class="filter-search spread-game-search" placeholder="Type a team, e.g. buf" autocomplete="off">
-            <div id="spreadGameResults" class="spread-results"></div>
-          </div>
-          <div id="spreadLineEditor" class="field" hidden>
-            <span class="field-label">Line</span>
-            <div class="spread-ladder-ends"><span id="spreadEndAway"></span><span id="spreadEndHome"></span></div>
-            <div class="spread-ladder" id="spreadLadder"></div>
-            <div class="spread-summary" id="spreadSummary"></div>
-            <div id="spreadLineNote" class="spread-line-note"></div>
-          </div>
-        </div>
-
-        <div class="prop-form-row">
-          <div class="field" style="max-width:280px" id="propLockField">
-            <label for="propLockTime">Locks at (optional)</label>
-            <input type="datetime-local" id="propLockTime">
-          </div>
-          <div class="field">
-            <label for="propPoints">Points</label>
-            <span class="pts-input"><input type="number" id="propPoints" min="1" max="100" step="1" value="1" inputmode="numeric"></span>
-          </div>
-        </div>
-        <button class="btn secondary" id="addPropBtn" style="width:auto">Add prop question</button>
-      </div>
-      <div id="propsMsg"></div>
-      <div id="adminPropsList"></div>
     </div>
 
     <div id="adminTabManage" class="admin-tab-panel" style="display:none">
@@ -137,8 +97,8 @@
         Set or correct any player's pick on a saved game or prop — including ones that have already
         locked or been graded. Editing a graded pick re-grades it immediately.
       </div>
-      <div id="managePicksList"></div>
       <div id="managePropPicksList"></div>
+      <div id="managePicksList"></div>
     </div>
 
     <div id="adminTabPlayers" class="admin-tab-panel" style="display:none">
@@ -147,14 +107,23 @@
     </div>
   </div>
 
+  <!-- Game / prop sheet: tapping a row on the Games tab opens it from the
+       bottom. Built by renderSheet(). -->
+  <div id="sheetScrim" class="sheet-scrim" hidden></div>
+  <div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+    <div class="sheet-grab"></div>
+    <div id="sheetMsg"></div>
+    <div id="sheetBody"></div>
+  </div>
+
   <!-- Floating action bars: appear only while there are unsaved changes,
        so the admin can't lose game selections or pick corrections by
        navigating away without noticing. Both hidden by default; stacked so
        they can be visible at the same time without overlapping. -->
   <div class="floating-bars-stack">
     <div id="floatingSaveBar" class="floating-save-bar" style="display:none">
-      <!--<span class="floating-save-text">Unsaved game selection changes</span>-->
-      <button class="btn" id="floatingSaveBtn" style="width:auto; padding-left:26px; padding-right:26px">Save selected games</button>
+      <span class="floating-save-text" id="saveBarCounts"></span>
+      <button class="btn" id="floatingSaveBtn" style="width:auto; padding-left:26px; padding-right:26px">Save slate</button>
     </div>
     <div id="manageEditsBar" class="floating-save-bar" style="display:none">
       <span class="floating-save-text">You have unsaved edits</span>
@@ -162,7 +131,7 @@
     </div>
   </div>
 
-  <script src="/js/api.js?v=2026-11-03"></script>
+  <script src="/js/api.js?v=2026-11-27"></script>
   <script>
     let league = 'NFL';
     // Per-league season year — basketball's 2026 season runs into March
@@ -195,13 +164,19 @@
 
     // A changed point value only counts on a selected game — it's only
     // saved along with the selection.
+    // A straight pick with changes Save slate hasn't saved yet: switched on
+    // or off, or (while on) its points changed.
+    function straightUnsaved(g) {
+      const base = selectionBaseline.get(g.espn_event_id) || { selected: false, points: 1 };
+      return base.selected !== !!g.selected || (!!g.selected && base.points !== g.points);
+    }
+
+    // Spread picks staged on the Games tab, also saved by Save slate:
+    // espn_event_id -> { on, homeLine, points }. on: false removes the saved one.
+    let pendingSpreads = new Map();
+
     function hasUnsavedSelectionChanges() {
-      for (const g of fetchedGames) {
-        const base = selectionBaseline.get(g.espn_event_id) || { selected: false, points: 1 };
-        if (base.selected !== !!g.selected) return true;
-        if (g.selected && base.points !== g.points) return true;
-      }
-      return false;
+      return pendingSpreads.size > 0 || fetchedGames.some(straightUnsaved);
     }
 
     // Whole number 1-100, or null if the input isn't one.
@@ -349,6 +324,7 @@
       const proceed = window.confirm('You have unsaved changes. Leaving will discard them — continue?');
       if (proceed) {
         pendingAdminEdits.clear();
+        pendingSpreads.clear();
         updateManageEditsBar();
       }
       return proceed;
@@ -376,7 +352,6 @@
     // keep working untouched no matter which subtab is active.
     function showAdminTab(which) {
       document.getElementById('adminTabPicks').style.display = which === 'picks' ? '' : 'none';
-      document.getElementById('adminTabProps').style.display = which === 'props' ? '' : 'none';
       document.getElementById('adminTabManage').style.display = which === 'manage' ? '' : 'none';
       document.getElementById('adminTabPlayers').style.display = which === 'players' ? '' : 'none';
       // Players isn't scoped to a league/week, so the league/week tabbar is
@@ -400,7 +375,6 @@
     });
     function weekLabel() {
       document.getElementById('weekLabel').innerHTML = weekLabelHtml(league, year, week);
-      document.getElementById('propsSectionLabel').textContent = `${league} ${weekText(league, year, week)}`;
       document.getElementById('managePicksLabel').textContent = `${league} ${weekText(league, year, week)}`;
       document.getElementById('ncaabFilters').hidden = league !== 'NCAAB';
     }
@@ -409,31 +383,85 @@
     // (for building/adjusting the challenge), the already-saved games (for
     // managing picks), and prop questions.
     function refreshAdminView() {
+      closeSheet();
+      pendingSpreads.clear();
       fetchGames();
       loadManagePicks();
-      loadAdminProps();
+      loadAdminProps({ syncManage: false });
     }
 
-    // --- Prop questions & spread picks ---
-    let propKind = 'prop'; // which form is showing: 'prop' | 'spread'
-    addPointsStepper(document.getElementById('propPoints'));
+    // --- Props, spread picks and the game/prop sheet (Games tab) ---
+    // This week's props and spread picks, from GET /api/admin/props. Spread
+    // picks attach to their ESPN game row; yes/no props list on their own.
+    let adminProps = [];
+    const spreadFor = (g) => adminProps.find((p) => p.kind === 'spread' && p.espn_event_id === g.espn_event_id) || null;
+    const yesNoProps = () => adminProps.filter((p) => p.kind !== 'spread');
 
-    document.querySelectorAll('[data-prop-kind]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        propKind = btn.dataset.propKind;
-        document.querySelectorAll('[data-prop-kind]').forEach((b) => {
-          b.classList.toggle('active', b === btn);
-          b.setAttribute('aria-selected', String(b === btn));
-        });
-        const spread = propKind === 'spread';
-        document.getElementById('propFormFields').hidden = spread;
-        document.getElementById('spreadFormFields').hidden = !spread;
-        document.getElementById('propLockField').hidden = spread; // spreads lock at kickoff
-        document.getElementById('addPropBtn').textContent = spread ? 'Add spread pick' : 'Add prop question';
-        document.getElementById('propsMsg').innerHTML = '';
-        if (spread) renderSpreadGameOptions();
-      });
-    });
+    // Messages go in the sheet while it's open (the page is behind it).
+    function showAdminMsg(html) { document.getElementById(sheetState ? 'sheetMsg' : 'adminMsg').innerHTML = html; }
+    function adminErr(err) { showAdminMsg(`<div class="error-msg">${escapeHtml(err.message)}</div>`); }
+
+    // syncManage: also refresh Manage Picks, unless that would throw away
+    // pick edits the admin hasn't saved there yet.
+    async function loadAdminProps({ syncManage = true } = {}) {
+      try {
+        const { props } = await api.get(`/api/admin/props?league=${league}&week=${week}&year=${year}`);
+        adminProps = props;
+      } catch (err) {
+        adminErr(err);
+      }
+      renderAdminPropsList();
+      renderAdminGames();
+      renderSheet();
+      if (syncManage && pendingAdminEdits.size === 0) loadManagePicks();
+    }
+
+    // "11 straight · 5 spreads · 2 props" above the lists: what's saved.
+    // Unsaved changes are counted on the Save slate bar instead.
+    function renderWeekSummary() {
+      const n = (x, word) => `${x} ${word}${x === 1 ? '' : 's'}`;
+      const straight = fetchedGames.filter((g) => (selectionBaseline.get(g.espn_event_id) || {}).selected).length;
+      const spreads = adminProps.filter((p) => p.kind === 'spread').length;
+      document.getElementById('weekSummary').innerHTML =
+        `<span class="sum-chip straight">${straight} straight</span>`
+        + `<span class="sum-chip spread">${n(spreads, 'spread')}</span>`
+        + `<span class="sum-chip">${n(yesNoProps().length, 'prop')}</span>`;
+    }
+
+    const CHEVRON = '<svg class="slate-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+    const fmtShort = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+    const picksNote = (n) => `${n || 0} pick${n === 1 ? '' : 's'}`;
+
+    function propStatusText(p) {
+      if (p.status === 'closed') return `Graded ${p.correct_answer.toUpperCase()} · ${picksNote(p.pick_count)}`;
+      const lock = p.locks_at ? `Locks ${fmtShort(p.locks_at)}` : 'Open until graded';
+      return `${lock} · ${picksNote(p.pick_count)}`;
+    }
+
+    function renderAdminPropsList() {
+      const list = document.getElementById('adminPropsList');
+      const props = yesNoProps();
+      renderWeekSummary();
+      if (props.length === 0) {
+        list.innerHTML = '<div class="empty slim">No prop questions this week.</div>';
+        return;
+      }
+      list.replaceChildren(...props.map((p) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'slate-row';
+        row.innerHTML = `
+          <span class="slate-main">
+            <span class="slate-title">${escapeHtml(p.question)}</span>
+            <span class="slate-sub">${escapeHtml(propStatusText(p))}</span>
+          </span>
+          <span class="slate-tags"><span class="pill prop">Prop · ${p.points} pt${p.points === 1 ? '' : 's'}</span></span>
+          ${CHEVRON}`;
+        row.addEventListener('click', () => openSheet({ kind: 'prop', id: p.id }));
+        return row;
+      }));
+    }
+    document.getElementById('addPropBtn').addEventListener('click', () => openSheet({ kind: 'newProp' }));
 
     // The home team's line from ESPN's "BUF -3.5 · O/U 47.5" text (ESPN
     // names only the favorite). Same logic as services/spread.js. null if
@@ -449,16 +477,6 @@
       if (m[1] === g.away_team_abbr) return -n;
       return null;
     }
-
-    // Spread form state. The line is the home team's number (-3.5 = home
-    // favored), like services/spread.js. The ladder shows 9 half-point lines
-    // around ladderCenter (5 on a phone).
-    let spreadGameId = null;
-    let spreadHomeLine = null;
-    let spreadLadderCenter = -0.5;
-    // ESPN event ids of games that already have a spread pick this week
-    // (filled by loadAdminProps). Only one spread pick per game.
-    let spreadTakenIds = new Set();
 
     function isHalfPoint(n) {
       return n !== null && Math.abs(n) < 100 && Math.abs(n * 2) % 2 === 1;
@@ -481,238 +499,6 @@
       return espn - Math.sign(espn) * 0.5;
     }
 
-    function spreadGameLabel(g) {
-      const rank = (r) => (r ? `#${r} ` : '');
-      return `${rank(g.away_rank)}${g.away_team_abbr} @ ${rank(g.home_rank)}${g.home_team_abbr}`;
-    }
-
-    // Games that haven't started, from this week's ESPN list (loaded by the
-    // Games tab). Games in your slate come first; any other game that week
-    // can be used too. The search box narrows the list by team.
-    function openSpreadGames() {
-      const terms = document.getElementById('spreadGameSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      const now = Date.now();
-      return fetchedGames
-        .filter((g) => g.status === 'scheduled' && new Date(g.start_time).getTime() > now)
-        .filter((g) => !terms.length || terms.every((t) => searchText(g).includes(t)));
-    }
-
-    function renderSpreadGameOptions() {
-      const box = document.getElementById('spreadGameResults');
-      const open = openSpreadGames();
-      if (spreadGameId && (!fetchedGames.some((g) => g.espn_event_id === spreadGameId) || spreadTakenIds.has(spreadGameId))) spreadGameId = null;
-      box.innerHTML = '';
-      if (!open.length) {
-        box.innerHTML = `<div class="spread-results-empty">${fetchedGames.length ? 'No upcoming games match.' : 'Loading games…'}</div>`;
-      }
-      const group = (label, games) => {
-        if (!games.length) return;
-        const h = document.createElement('div');
-        h.className = 'spread-results-group';
-        h.textContent = label;
-        box.appendChild(h);
-        games.forEach((g) => {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'spread-result' + (g.espn_event_id === spreadGameId ? ' selected' : '');
-          b.setAttribute('aria-pressed', String(g.espn_event_id === spreadGameId));
-          const t = new Date(g.start_time).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-          const espn = espnHomeLine(g);
-          const taken = spreadTakenIds.has(g.espn_event_id);
-          b.innerHTML = `<span class="m">${escapeHtml(spreadGameLabel(g))}</span>`
-            + `<span class="s">${escapeHtml(t)}<br>${taken ? 'Spread added' : espn === null ? 'No line' : `ESPN ${escapeHtml(favLabel(g, espn))}`}</span>`;
-          if (taken) b.disabled = true;
-          else b.addEventListener('click', () => selectSpreadGame(g.espn_event_id));
-          box.appendChild(b);
-        });
-      };
-      const slate = open.filter((g) => g.included);
-      group('In your slate', slate);
-      group(slate.length ? 'Other games this week' : 'Games this week', open.filter((g) => !g.included));
-      renderSpreadLadder();
-    }
-
-    function selectedSpreadGame() {
-      return fetchedGames.find((g) => g.espn_event_id === spreadGameId) || null;
-    }
-
-    function selectSpreadGame(id) {
-      spreadGameId = id;
-      const g = selectedSpreadGame();
-      spreadHomeLine = g ? defaultHomeLine(g) : null;
-      spreadLadderCenter = spreadHomeLine ?? -0.5;
-      renderSpreadGameOptions();
-    }
-
-    function clearSpreadForm() {
-      spreadGameId = null;
-      spreadHomeLine = null;
-      document.getElementById('spreadGameSearch').value = '';
-      renderSpreadGameOptions();
-    }
-
-    // Left to right: away team favored by the most, through pick'em, to the
-    // home team favored by the most.
-    function renderSpreadLadder() {
-      const editor = document.getElementById('spreadLineEditor');
-      const g = selectedSpreadGame();
-      editor.hidden = !g;
-      if (!g) return;
-      document.getElementById('spreadEndAway').textContent = `← ${g.away_team_abbr} favored`;
-      document.getElementById('spreadEndHome').textContent = `${g.home_team_abbr} favored →`;
-      const espn = espnHomeLine(g);
-      const ladder = document.getElementById('spreadLadder');
-      ladder.innerHTML = '';
-      const shift = (dir, label) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'spread-shift';
-        b.textContent = dir > 0 ? '‹' : '›';
-        b.setAttribute('aria-label', label);
-        b.addEventListener('click', () => {
-          spreadLadderCenter = Math.max(-95.5, Math.min(95.5, spreadLadderCenter + dir * 3));
-          renderSpreadLadder();
-        });
-        return b;
-      };
-      ladder.appendChild(shift(1, `Show lines more toward ${g.away_team_abbr}`));
-      for (let i = 4; i >= -4; i--) {
-        const v = spreadLadderCenter + i;
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'spread-step';
-        if (Math.abs(i) > 2) b.classList.add('far');
-        if (v < 0 && v + 1 > 0) b.classList.add('cross'); // first home-favored step
-        if (v === spreadHomeLine) b.classList.add('active');
-        b.setAttribute('aria-pressed', String(v === spreadHomeLine));
-        b.innerHTML = `<span class="t">${escapeHtml(v < 0 ? g.home_team_abbr : g.away_team_abbr)}</span>-${Math.abs(v)}`
-          + (v === espn ? '<span class="espn">ESPN</span>' : '');
-        b.addEventListener('click', () => { spreadHomeLine = v; renderSpreadLadder(); });
-        ladder.appendChild(b);
-      }
-      ladder.appendChild(shift(-1, `Show lines more toward ${g.home_team_abbr}`));
-
-      document.getElementById('spreadSummary').innerHTML = spreadHomeLine === null
-        ? '<span class="dim">Choose a line</span>'
-        : `${escapeHtml(favLabel(g, spreadHomeLine))} <span class="dim">· ${escapeHtml(g.away_team_abbr)} @ ${escapeHtml(g.home_team_abbr)}</span>`;
-      updateSpreadLineNote();
-    }
-
-    function formHomeLine() {
-      return spreadHomeLine;
-    }
-
-    function updateSpreadLineNote() {
-      const note = document.getElementById('spreadLineNote');
-      const g = selectedSpreadGame();
-      if (!g) { note.innerHTML = ''; return; }
-      const espn = espnHomeLine(g);
-      let text;
-      if (espn === null) text = 'ESPN hasn’t posted a line yet. Choose one above.';
-      else if (espn === 0) text = 'ESPN has it as a pick’em. Using a half point so there’s no push.';
-      else if (!isHalfPoint(espn)) text = `ESPN has ${favLabel(g, espn)}. Moved to a half point so there’s no push.`;
-      else text = `ESPN line: ${favLabel(g, espn)}.`;
-      const alt = espn !== null && spreadHomeLine !== null && spreadHomeLine !== espn
-        ? ' <span class="pill alt-line">ALT LINE</span> Players will see this marked as an alternate line.'
-        : '';
-      note.innerHTML = `${escapeHtml(text)}${alt} Locks at kickoff and grades itself from the final score.`;
-    }
-
-    // Typing a team that matches just one game selects it.
-    document.getElementById('spreadGameSearch').addEventListener('input', () => {
-      const open = openSpreadGames().filter((g) => !spreadTakenIds.has(g.espn_event_id));
-      if (open.length === 1 && open[0].espn_event_id !== spreadGameId) selectSpreadGame(open[0].espn_event_id);
-      else renderSpreadGameOptions();
-    });
-
-    // A second tap while the first add is still saving would post it twice.
-    let addingProp = false;
-    document.getElementById('addPropBtn').addEventListener('click', async () => {
-      if (addingProp) return;
-      addingProp = true;
-      const btn = document.getElementById('addPropBtn');
-      btn.disabled = true;
-      try {
-        await addProp();
-      } finally {
-        addingProp = false;
-        btn.disabled = false;
-      }
-    });
-
-    async function addProp() {
-      const msg = document.getElementById('propsMsg');
-      const points = readPoints(document.getElementById('propPoints'));
-      if (points === null) {
-        msg.innerHTML = `<div class="error-msg">Points must be a whole number from 1 to ${MAX_POINTS}.</div>`;
-        return;
-      }
-
-      if (propKind === 'spread') {
-        const game = selectedSpreadGame();
-        const home_line = formHomeLine();
-        if (!game) { msg.innerHTML = '<div class="error-msg">Choose a game first.</div>'; return; }
-        if (!isHalfPoint(home_line)) {
-          msg.innerHTML = '<div class="error-msg">Choose a line for the spread pick.</div>';
-          return;
-        }
-        try {
-          await api.post('/api/admin/props', { kind: 'spread', league, week, season_year: year, game, home_line, points });
-          document.getElementById('propPoints').value = '1';
-          spreadTakenIds.add(game.espn_event_id);
-          clearSpreadForm();
-          msg.innerHTML = '<div class="ok-msg">Spread pick added.</div>';
-          loadAdminProps();
-        } catch (err) {
-          msg.innerHTML = `<div class="error-msg">${escapeHtml(err.message)}</div>`;
-        }
-        return;
-      }
-
-      const question = document.getElementById('propQuestion').value.trim();
-      const lockInput = document.getElementById('propLockTime').value;
-      if (!question) {
-        msg.innerHTML = '<div class="error-msg">Enter a question first.</div>';
-        return;
-      }
-      const locks_at = lockInput ? new Date(lockInput).toISOString() : null;
-      try {
-        await api.post('/api/admin/props', { league, week, season_year: year, question, locks_at, points });
-        document.getElementById('propQuestion').value = '';
-        document.getElementById('propLockTime').value = '';
-        document.getElementById('propPoints').value = '1';
-        msg.innerHTML = '<div class="ok-msg">Prop question added.</div>';
-        loadAdminProps();
-      } catch (err) {
-        msg.innerHTML = `<div class="error-msg">${err.message}</div>`;
-      }
-    }
-
-    async function loadAdminProps() {
-      const list = document.getElementById('adminPropsList');
-      list.innerHTML = '<div class="empty">Loading…</div>';
-      try {
-        const { props } = await api.get(`/api/admin/props?league=${league}&week=${week}&year=${year}`);
-        spreadTakenIds = new Set(props.filter((p) => p.kind === 'spread' && p.espn_event_id).map((p) => p.espn_event_id));
-        if (propKind === 'spread') renderSpreadGameOptions();
-        // Keep the Manage picks tab in step with added/edited/graded props,
-        // unless that would throw away prop edits the admin hasn't saved.
-        if (![...pendingAdminEdits.values()].some((e) => e.prop_id)) loadManagePropPicks();
-        if (props.length === 0) {
-          list.innerHTML = '<div class="empty">No prop questions yet for this week.</div>';
-          return;
-        }
-        list.innerHTML = '';
-        props.forEach((p) => list.appendChild(renderAdminProp(p)));
-      } catch (err) {
-        list.innerHTML = `<div class="error-msg">${err.message}</div>`;
-      }
-    }
-
-    function propsErr(err) {
-      document.getElementById('propsMsg').innerHTML = `<div class="error-msg">${err.message}</div>`;
-    }
-
     // "+3.5" / "-3.5" for one side of a spread pick, from the home line.
     function sideLine(p, side) {
       const n = side === 'home' ? p.home_line : -p.home_line;
@@ -727,205 +513,455 @@
       return p.kind === 'spread' ? spreadSideLabel(p, answer) : answer.toUpperCase();
     }
 
-    function renderAdminProp(p) {
-      const div = document.createElement('div');
-      div.className = 'admin-prop-item';
-      const graded = p.status === 'closed';
-      const picks = p.pick_count || 0;
-      const pickNote = `${picks} pick${picks === 1 ? '' : 's'}`;
+    function gameStarted(g) {
+      return g.status !== 'scheduled' || new Date(g.start_time) <= new Date();
+    }
 
-      // --- question ---
-      const qRow = document.createElement('div');
-      qRow.className = 'q-row';
-      const qText = document.createElement('div');
-      qText.className = 'q';
-      if (p.kind === 'spread') {
-        div.classList.add('admin-spread-item');
-        qText.innerHTML = `<span class="pill spread">Spread</span>${p.alt_line ? ' <span class="pill alt-line">ALT LINE</span>' : ''} `
-          + `${escapeHtml(spreadSideLabel(p, 'away'))} <span class="dim">@</span> ${escapeHtml(spreadSideLabel(p, 'home'))}`;
+    function matchupHtml(g) {
+      const team = (side) => `
+        ${g[`${side}_team_logo`] ? `<img src="${escapeHtml(g[`${side}_team_logo`])}" class="admin-game-logo" alt="">` : ''}
+        <span class="admin-game-abbr">${g[`${side}_rank`] ? `<span class="rank-badge">#${g[`${side}_rank`]}</span> ` : ''}${escapeHtml(g[`${side}_team_abbr`])}</span>`;
+      return `${team('away')}<span class="admin-game-at">@</span>${team('home')}`;
+    }
+
+    function gameSubText(g) {
+      const when = new Date(g.start_time).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      const state = g.status === 'final' ? ' · Final' : g.status === 'in_progress' ? ' · Live' : '';
+      const line = g.odds_summary ? ` · ${g.odds_summary}` : (g.status === 'scheduled' ? ' · No line yet' : '');
+      return `${when}${state}${line}`;
+    }
+
+    // --- The sheet ---
+    // sheetState: { kind: 'game', espnId } | { kind: 'prop', id } | { kind: 'newProp' } | null.
+    // Game sheet: straight and spread changes are staged as they're made and
+    // saved together by Save slate; Done just closes. Prop sheets keep their
+    // edits in a draft until Done (or Add prop) saves them, and closing with
+    // ✕ or tapping outside drops them.
+    let sheetState = null;
+    let spreadDraft = null; // game sheet: { on, homeLine, center, points }, mirrored into pendingSpreads
+    let propDraft = null; // prop sheets: { question, locksAt, points }
+    let sheetBusy = false;
+
+    function openSheet(state) {
+      sheetState = state;
+      spreadDraft = null;
+      propDraft = null;
+      if (state.kind === 'game') {
+        const g = fetchedGames.find((x) => x.espn_event_id === state.espnId);
+        const sp = g && spreadFor(g);
+        const staged = pendingSpreads.get(state.espnId);
+        const line = staged && staged.homeLine != null ? staged.homeLine : sp ? sp.home_line : g ? defaultHomeLine(g) : null;
+        spreadDraft = {
+          on: staged ? staged.on : !!sp,
+          homeLine: line,
+          center: line ?? -0.5,
+          points: staged && staged.points != null ? staged.points : sp ? sp.points : 1,
+        };
+      } else if (state.kind === 'prop') {
+        const p = adminProps.find((x) => x.id === state.id);
+        if (p) propDraft = { question: p.question, locksAt: p.locks_at, points: p.points };
       } else {
-        qText.textContent = p.question;
+        propDraft = { question: '', locksAt: null, points: 1 };
       }
-      qRow.append(qText);
-      div.appendChild(qRow);
+      document.getElementById('adminMsg').innerHTML = '';
+      document.getElementById('sheetMsg').innerHTML = '';
+      renderSheet();
+      document.getElementById('sheet').hidden = false;
+      document.getElementById('sheetScrim').hidden = false;
+      document.body.classList.add('sheet-open');
+    }
+    function closeSheet() {
+      sheetState = null;
+      spreadDraft = null;
+      propDraft = null;
+      document.getElementById('sheet').hidden = true;
+      document.getElementById('sheetScrim').hidden = true;
+      document.body.classList.remove('sheet-open');
+    }
+    document.getElementById('sheetScrim').addEventListener('click', closeSheet);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetState) closeSheet(); });
 
-      // --- status / grade meta line ---
-      const meta = document.createElement('div');
-      meta.className = 'prop-meta';
-      if (p.kind === 'spread') {
-        const kick = new Date(p.game_start).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-        const score = p.game_status !== 'scheduled' && p.home_score != null
-          ? ` · ${p.away_team_abbr} ${p.away_score}, ${p.home_team_abbr} ${p.home_score}${p.game_status === 'final' ? ' final' : ''}`
-          : '';
-        meta.textContent = graded
-          ? `Graded — covered: ${answerLabel(p, p.correct_answer)}${score} · ${pickNote}`
-          : `Locks ${kick} · grades itself when the game is final${score} · ${pickNote}`;
-      } else {
-        meta.textContent = graded
-          ? `Graded — correct answer: ${p.correct_answer.toUpperCase()} · ${pickNote}`
-          : `Not graded · ${pickNote}`;
+    // Redraws the open sheet from current state (after any save or reload).
+    function renderSheet() {
+      if (!sheetState) return;
+      const body = document.getElementById('sheetBody');
+      let built = null;
+      if (sheetState.kind === 'game') {
+        const g = fetchedGames.find((x) => x.espn_event_id === sheetState.espnId);
+        if (g) built = buildGameSheet(g);
+      } else if (sheetState.kind === 'prop') {
+        const p = adminProps.find((x) => x.id === sheetState.id);
+        if (p) built = buildPropSheet(p);
+      } else if (sheetState.kind === 'newProp') {
+        built = buildNewPropSheet();
       }
-      div.appendChild(meta);
+      if (!built) { closeSheet(); return; }
+      body.replaceChildren(built);
+    }
 
-      // --- point value, saved as soon as it's changed ---
-      const ptsRow = document.createElement('div');
-      ptsRow.className = 'pts-input';
-      ptsRow.textContent = 'Points';
-      const ptsInput = document.createElement('input');
-      ptsInput.type = 'number';
-      ptsInput.min = '1';
-      ptsInput.max = String(MAX_POINTS);
-      ptsInput.step = '1';
-      ptsInput.inputMode = 'numeric';
-      ptsInput.value = p.points;
-      ptsInput.setAttribute('aria-label', 'Points');
-      ptsRow.appendChild(ptsInput);
-      addPointsStepper(ptsInput);
-      const ptsNote = document.createElement('span');
-      ptsNote.className = 'pts-note';
-      ptsRow.appendChild(ptsNote);
-      ptsInput.addEventListener('change', async () => {
-        const points = readPoints(ptsInput);
-        if (points === null) {
-          ptsInput.value = p.points;
-          propsErr(new Error(`Points must be a whole number from 1 to ${MAX_POINTS}.`));
+    function sheetHead(titleHtml, subText) {
+      const head = document.createElement('div');
+      head.innerHTML = `
+        <div class="sheet-head">
+          <div class="sheet-title" id="sheetTitle">${titleHtml}</div>
+          <button type="button" class="sheet-close" aria-label="Close without saving"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        ${subText ? `<div class="sheet-sub">${escapeHtml(subText)}</div>` : ''}`;
+      head.querySelector('.sheet-close').addEventListener('click', closeSheet);
+      return head;
+    }
+
+    function sheetSection(title, sub, { toggle } = {}) {
+      const sec = document.createElement('div');
+      sec.className = 'sheet-sec';
+      // No title: just the body (the prop sheets' fields carry their own labels).
+      sec.innerHTML = `
+        ${title ? `<div class="sheet-sec-head">
+          <div><div class="sheet-sec-t">${escapeHtml(title)}</div>${sub ? `<div class="sheet-sec-s">${escapeHtml(sub)}</div>` : ''}</div>
+        </div>` : ''}
+        <div class="sheet-sec-body"></div>`;
+      if (toggle) {
+        const sw = document.createElement('button');
+        sw.type = 'button';
+        sw.className = 'switch';
+        sw.setAttribute('role', 'switch');
+        sw.setAttribute('aria-checked', String(toggle.on));
+        sw.setAttribute('aria-label', title);
+        sw.addEventListener('click', () => toggle.onChange(!toggle.on));
+        sec.querySelector('.sheet-sec-head').appendChild(sw);
+      }
+      return { sec, body: sec.querySelector('.sheet-sec-body') };
+    }
+
+    // A labelled points stepper; onChange gets a valid whole number.
+    function pointsField(value, { disabled = false, onChange } = {}) {
+      const wrap = document.createElement('span');
+      wrap.className = 'pts-input';
+      wrap.textContent = 'Points';
+      const input = document.createElement('input');
+      Object.assign(input, { type: 'number', min: '1', max: String(MAX_POINTS), step: '1', inputMode: 'numeric', value, disabled });
+      input.setAttribute('aria-label', 'Points');
+      wrap.appendChild(input);
+      addPointsStepper(input);
+      input.addEventListener('change', () => {
+        const n = readPoints(input);
+        if (n === null) {
+          input.value = value;
+          adminErr(new Error(`Points must be a whole number from 1 to ${MAX_POINTS}.`));
           return;
         }
-        if (points === p.points) return;
-        try {
-          await api.post('/api/admin/props/edit', { id: p.id, points });
-          p.points = points;
-          ptsNote.textContent = 'Saved';
-          setTimeout(() => { ptsNote.textContent = ''; }, 1500);
-        } catch (err) {
-          ptsInput.value = p.points;
-          propsErr(err);
+        if (n !== value) { value = n; onChange(n); }
+      });
+      return wrap;
+    }
+
+    function actionButton(text, onClick, cls = 'btn secondary tiny') {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = cls;
+      b.textContent = text;
+      b.addEventListener('click', onClick);
+      return b;
+    }
+
+    // Runs a save from the sheet, one at a time. On success props reload so
+    // the lists redraw (and the sheet closes if `close`); on failure the
+    // error shows in the sheet and it stays open.
+    async function sheetSave(fn, { close = false } = {}) {
+      if (sheetBusy) return;
+      sheetBusy = true;
+      document.getElementById('sheetMsg').innerHTML = '';
+      try {
+        const done = await fn();
+        if (done === false) return; // cancelled (e.g. a confirm said no)
+        if (close) closeSheet();
+        await loadAdminProps();
+      } catch (err) {
+        adminErr(err);
+      } finally {
+        sheetBusy = false;
+      }
+    }
+
+    function sheetFooter({ manage, label = 'Done', onDone }) {
+      const foot = document.createElement('div');
+      foot.className = 'sheet-foot';
+      foot.appendChild(manage
+        ? actionButton('Manage picks →', () => { closeSheet(); showAdminTab('manage'); }, 'linkish')
+        : document.createElement('span'));
+      foot.appendChild(actionButton(label, onDone, 'btn'));
+      return foot;
+    }
+
+    // --- Game sheet: straight pick (staged for Save slate) + spread pick
+    // (saved by Done) ---
+    function buildGameSheet(g) {
+      const frag = document.createElement('div');
+      frag.appendChild(sheetHead(matchupHtml(g), gameSubText(g)));
+
+      const base = selectionBaseline.get(g.espn_event_id) || { selected: false, points: 1 };
+      const st = sheetSection('Straight pick', 'Players pick the winner', {
+        toggle: {
+          on: !!g.selected,
+          onChange: (on) => { g.selected = on; afterSelectionChange(); },
+        },
+      });
+      st.body.appendChild(pointsField(g.points, {
+        disabled: !g.selected,
+        onChange: (n) => { g.points = n; afterSelectionChange(); },
+      }));
+      if (straightUnsaved(g)) {
+        const note = document.createElement('div');
+        note.className = 'sheet-note';
+        note.textContent = base.selected && !g.selected ? 'Comes off the slate when you tap Save slate' : 'Saves when you tap Save slate';
+        st.body.appendChild(note);
+      }
+      frag.appendChild(st.sec);
+
+      frag.appendChild(spreadSection(g));
+      frag.appendChild(sheetFooter({ manage: base.selected || !!spreadFor(g), onDone: closeSheet }));
+      return frag;
+    }
+
+    function afterSelectionChange() {
+      renderAdminGames();
+      updateFloatingSaveBar();
+      renderSheet();
+    }
+
+    function spreadSection(g) {
+      const sp = spreadFor(g);
+      const d = spreadDraft;
+      if (!sp && gameStarted(g)) {
+        return sheetSection('Spread pick', 'This game has started, so a spread can’t be added.').sec;
+      }
+      const toggle = { on: d.on, onChange: (on) => { d.on = on; stageSpread(g); } };
+
+      if (sp) {
+        const espn = espnHomeLine(g);
+        const lineNote = sp.alt_line && espn !== null ? `alt line, ESPN has ${favLabel(g, espn)}` : 'matches ESPN';
+        const s = sheetSection('Spread pick', `${favLabel(sp, sp.home_line)} · ${lineNote}`, { toggle });
+        if (!d.on) {
+          const note = document.createElement('div');
+          note.className = 'sheet-note';
+          note.textContent = sp.pick_count
+            ? `Deleted when you tap Save slate, with the ${picksNote(sp.pick_count)} on it.`
+            : 'Deleted when you tap Save slate.';
+          s.body.appendChild(note);
+          return s.sec;
         }
-      });
-      div.appendChild(ptsRow);
+        const graded = sp.status === 'closed';
+        const meta = document.createElement('div');
+        meta.className = 'sheet-sec-s';
+        const score = sp.game_status !== 'scheduled' && sp.home_score != null
+          ? ` · ${sp.away_team_abbr} ${sp.away_score}, ${sp.home_team_abbr} ${sp.home_score}${sp.game_status === 'final' ? ' final' : ''}`
+          : '';
+        meta.textContent = graded
+          ? `Graded: covered ${answerLabel(sp, sp.correct_answer)}${score} · ${picksNote(sp.pick_count)}`
+          : `Locks at kickoff · grades itself when the game is final${score} · ${picksNote(sp.pick_count)}`;
+        s.body.appendChild(meta);
+        s.body.appendChild(pointsField(d.points, { onChange: (n) => { d.points = n; stageSpread(g); } }));
+        if (pendingSpreads.has(g.espn_event_id)) s.body.appendChild(saveSlateNote());
 
-      // --- action bar, always pinned to the bottom of the card ---
-      const actions = document.createElement('div');
-      actions.className = 'prop-actions';
-
-      const editBtn = document.createElement('button');
-      editBtn.className = 'btn secondary tiny';
-      editBtn.textContent = 'Edit text';
-      editBtn.addEventListener('click', () => {
-        qRow.hidden = true;
-        actions.hidden = true;
-        const box = document.createElement('div');
-        box.className = 'q-edit';
-        const ta = document.createElement('textarea');
-        ta.value = p.question;
-        const save = document.createElement('button');
-        save.className = 'btn secondary tiny';
-        save.textContent = 'Save';
-        const cancel = document.createElement('button');
-        cancel.className = 'btn secondary tiny';
-        cancel.textContent = 'Cancel';
-        box.append(ta, save, cancel);
-        div.insertBefore(box, qRow.nextSibling);
-        ta.focus();
-        cancel.addEventListener('click', () => { box.remove(); qRow.hidden = false; actions.hidden = false; });
-        save.addEventListener('click', async () => {
-          const question = ta.value.trim();
-          if (!question) { propsErr(new Error('Question cannot be empty.')); return; }
-          try {
-            await api.post('/api/admin/props/edit', { id: p.id, question });
-            loadAdminProps();
-          } catch (err) { propsErr(err); }
-        });
-      });
-      if (p.kind !== 'spread') actions.appendChild(editBtn); // a spread's game and line are fixed
-
-      if (p.kind === 'spread') {
-        // Grades itself; these are the manual override.
+        // Spread picks grade themselves; these are the manual override and
+        // take effect right away.
+        const actions = document.createElement('div');
+        actions.className = 'sheet-actions';
         if (graded) {
-          const other = p.correct_answer === 'home' ? 'away' : 'home';
-          const flip = document.createElement('button');
-          flip.className = 'btn secondary tiny';
-          flip.textContent = `Change to ${spreadSideLabel(p, other)}`;
-          flip.addEventListener('click', () => regrade(p.id, other));
-          const reopen = document.createElement('button');
-          reopen.className = 'btn secondary tiny';
-          reopen.textContent = 'Re-grade from score';
-          reopen.title = 'Clear the grade. If the game is final it is graded again from the score straight away.';
-          reopen.addEventListener('click', async () => {
+          const other = sp.correct_answer === 'home' ? 'away' : 'home';
+          actions.appendChild(actionButton(`Change to ${spreadSideLabel(sp, other)}`, () => regrade(sp.id, other)));
+          actions.appendChild(actionButton('Re-grade from score', () => {
             if (!confirm('Clear this grade? If the game is final it will be graded again from the final score right away; otherwise it waits for the game to finish.')) return;
-            try {
-              await api.post('/api/admin/props/ungrade', { id: p.id });
-              loadAdminProps();
-            } catch (err) { propsErr(err); }
-          });
-          actions.append(flip, reopen);
-        } else if (p.game_status === 'final') {
+            sheetSave(() => api.post('/api/admin/props/ungrade', { id: sp.id }));
+          }));
+        } else if (sp.game_status === 'final') {
           // Normally graded within a couple of minutes of the final; this
           // only shows if that hasn't happened yet.
-          ['away', 'home'].forEach((side) => {
-            const b = document.createElement('button');
-            b.className = 'btn secondary tiny';
-            b.textContent = `Covered = ${spreadSideLabel(p, side)}`;
-            b.addEventListener('click', () => regrade(p.id, side));
-            actions.appendChild(b);
-          });
+          ['away', 'home'].forEach((side) => actions.appendChild(actionButton(`Covered = ${spreadSideLabel(sp, side)}`, () => regrade(sp.id, side))));
         }
-      } else if (graded) {
-        const other = p.correct_answer === 'yes' ? 'no' : 'yes';
-        const flip = document.createElement('button');
-        flip.className = 'btn secondary tiny';
-        flip.textContent = `Change to ${other.toUpperCase()}`;
-        flip.addEventListener('click', () => regrade(p.id, other));
-        const reopen = document.createElement('button');
-        reopen.className = 'btn secondary tiny';
-        reopen.textContent = 'Reopen (ungrade)';
-        reopen.addEventListener('click', async () => {
-          if (!confirm('Reopen this prop? Its picks will go ungraded and drop off the leaderboard until you grade it again.')) return;
-          try {
-            await api.post('/api/admin/props/ungrade', { id: p.id });
-            loadAdminProps();
-          } catch (err) { propsErr(err); }
-        });
-        actions.append(flip, reopen);
-      } else {
-        const yes = document.createElement('button');
-        yes.className = 'btn secondary tiny';
-        yes.textContent = 'Correct = YES';
-        yes.addEventListener('click', () => regrade(p.id, 'yes'));
-        const no = document.createElement('button');
-        no.className = 'btn secondary tiny';
-        no.textContent = 'Correct = NO';
-        no.addEventListener('click', () => regrade(p.id, 'no'));
-        actions.append(yes, no);
+        if (actions.childElementCount) s.body.appendChild(actions);
+        return s.sec;
       }
 
-      const del = document.createElement('button');
-      del.className = 'btn danger tiny';
-      del.textContent = p.kind === 'spread' ? 'Delete spread pick' : 'Delete prop';
-      del.addEventListener('click', () => removeProp(p, picks));
-      actions.appendChild(del);
-
-      div.appendChild(actions);
-      return div;
+      // No spread yet: switching it on shows the line ladder, ESPN's line
+      // preselected. Save slate adds it.
+      const s = sheetSection('Spread pick', d.on ? (d.homeLine === null ? 'Choose a line' : favLabel(g, d.homeLine)) : 'Off', { toggle });
+      if (!d.on) return s.sec;
+      s.body.appendChild(spreadLadder(g));
+      const note = document.createElement('div');
+      note.className = 'spread-line-note';
+      const espn = espnHomeLine(g);
+      let text;
+      if (espn === null) text = 'ESPN hasn’t posted a line yet. Choose one above.';
+      else if (espn === 0) text = 'ESPN has it as a pick’em. Using a half point so there’s no push.';
+      else if (!isHalfPoint(espn)) text = `ESPN has ${favLabel(g, espn)}. Moved to a half point so there’s no push.`;
+      else text = `ESPN line: ${favLabel(g, espn)}.`;
+      const alt = espn !== null && d.homeLine !== null && d.homeLine !== espn
+        ? ' <span class="pill alt-line">ALT LINE</span> Players will see this marked as an alternate line.'
+        : '';
+      note.innerHTML = `${escapeHtml(text)}${alt} Locks at kickoff and grades itself from the final score.`;
+      s.body.appendChild(note);
+      s.body.appendChild(pointsField(d.points, { onChange: (n) => { d.points = n; stageSpread(g); } }));
+      s.body.appendChild(saveSlateNote());
+      return s.sec;
     }
 
-    async function regrade(id, correct_answer) {
-      try {
-        await api.post('/api/admin/props/grade', { id, correct_answer });
-        loadAdminProps();
-      } catch (err) { propsErr(err); }
+    function saveSlateNote() {
+      const note = document.createElement('div');
+      note.className = 'sheet-note';
+      note.textContent = 'Saves when you tap Save slate';
+      return note;
     }
 
-    async function removeProp(p, picks) {
-      const name = p.kind === 'spread' ? `the spread pick ${p.question}` : `"${p.question}"`;
-      const base = picks
-        ? `Delete ${name}? This also deletes the ${picks} pick${picks === 1 ? '' : 's'} made on it and updates the leaderboard.`
-        : `Delete ${name}?`;
-      if (!confirm(base)) return;
-      try {
-        await api.post('/api/admin/props/remove', { id: p.id, force: picks > 0 });
-        loadAdminProps();
-      } catch (err) { propsErr(err); }
+    // Mirrors the sheet's spread draft into pendingSpreads, so Save slate
+    // picks it up. A draft that matches what's saved isn't a change.
+    function stageSpread(g) {
+      const sp = spreadFor(g);
+      const d = spreadDraft;
+      const id = g.espn_event_id;
+      if (sp ? d.on && d.points === sp.points : !d.on) pendingSpreads.delete(id);
+      else if (!d.on) pendingSpreads.set(id, { on: false });
+      else pendingSpreads.set(id, { on: true, homeLine: sp ? sp.home_line : d.homeLine, points: d.points });
+      afterSelectionChange();
+    }
+
+    // Left to right: away team favored by the most, through pick'em, to the
+    // home team favored by the most. 9 steps (5 on a phone).
+    function spreadLadder(g) {
+      const wrap = document.createElement('div');
+      const espn = espnHomeLine(g);
+      wrap.innerHTML = `<div class="spread-ladder-ends"><span>← ${escapeHtml(g.away_team_abbr)} favored</span><span>${escapeHtml(g.home_team_abbr)} favored →</span></div>`;
+      const ladder = document.createElement('div');
+      ladder.className = 'spread-ladder';
+      const shift = (dir, label) => {
+        const b = actionButton(dir > 0 ? '‹' : '›', () => {
+          spreadDraft.center = Math.max(-95.5, Math.min(95.5, spreadDraft.center + dir * 3));
+          renderSheet();
+        }, 'spread-shift');
+        b.setAttribute('aria-label', label);
+        return b;
+      };
+      ladder.appendChild(shift(1, `Show lines more toward ${g.away_team_abbr}`));
+      for (let i = 4; i >= -4; i--) {
+        const v = spreadDraft.center + i;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'spread-step';
+        if (Math.abs(i) > 2) b.classList.add('far');
+        if (v < 0 && v + 1 > 0) b.classList.add('cross'); // first home-favored step
+        if (v === spreadDraft.homeLine) b.classList.add('active');
+        b.setAttribute('aria-pressed', String(v === spreadDraft.homeLine));
+        b.innerHTML = `<span class="t">${escapeHtml(v < 0 ? g.home_team_abbr : g.away_team_abbr)}</span>-${Math.abs(v)}`
+          + (v === espn ? '<span class="espn">ESPN</span>' : '');
+        b.addEventListener('click', () => { spreadDraft.homeLine = v; stageSpread(g); });
+        ladder.appendChild(b);
+      }
+      ladder.appendChild(shift(-1, `Show lines more toward ${g.home_team_abbr}`));
+      wrap.appendChild(ladder);
+      return wrap;
+    }
+
+    // --- Prop sheets ---
+    // datetime-local wants local "YYYY-MM-DDTHH:mm".
+    function toLocalInput(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    // Question, lock time and points, kept in propDraft as they're edited.
+    function propFields() {
+      const box = document.createElement('div');
+      box.className = 'sheet-fields';
+      box.innerHTML = `
+        <div class="field"><label for="sheetQuestion">Question</label><textarea id="sheetQuestion" placeholder="e.g. Will there be a game-winning score in the final 2 minutes this week?"></textarea></div>
+        <div class="field" style="max-width:280px"><label for="sheetLocks">Locks at (optional)</label><input type="datetime-local" id="sheetLocks"></div>`;
+      const q = box.querySelector('#sheetQuestion');
+      const locks = box.querySelector('#sheetLocks');
+      q.value = propDraft.question;
+      locks.value = toLocalInput(propDraft.locksAt);
+      q.addEventListener('input', () => { propDraft.question = q.value; });
+      locks.addEventListener('change', () => { propDraft.locksAt = locks.value ? new Date(locks.value).toISOString() : null; });
+      box.appendChild(pointsField(propDraft.points, { onChange: (n) => { propDraft.points = n; } }));
+      return box;
+    }
+
+    function buildNewPropSheet() {
+      const frag = document.createElement('div');
+      frag.appendChild(sheetHead('New prop', 'A yes/no question. Grade it from its sheet once it’s settled.'));
+      const s = sheetSection('', '');
+      s.body.appendChild(propFields());
+      frag.appendChild(s.sec);
+      frag.appendChild(sheetFooter({
+        manage: false,
+        label: 'Add prop',
+        onDone: () => {
+          const question = propDraft.question.trim();
+          if (!question) { adminErr(new Error('Enter a question first.')); return; }
+          const { locksAt: locks_at, points } = propDraft;
+          sheetSave(() => api.post('/api/admin/props', { league, week, season_year: year, question, locks_at, points }), { close: true });
+        },
+      }));
+      return frag;
+    }
+
+    function buildPropSheet(p) {
+      const frag = document.createElement('div');
+      frag.appendChild(sheetHead('Prop', propStatusText(p)));
+
+      const q = sheetSection('', '');
+      q.body.appendChild(propFields());
+      frag.appendChild(q.sec);
+
+      // Grading and deleting take effect right away.
+      const graded = p.status === 'closed';
+      const gr = sheetSection('Grade', graded ? `Correct answer: ${p.correct_answer.toUpperCase()}` : 'Not graded yet');
+      const actions = document.createElement('div');
+      actions.className = 'sheet-actions';
+      if (graded) {
+        const other = p.correct_answer === 'yes' ? 'no' : 'yes';
+        actions.appendChild(actionButton(`Change to ${other.toUpperCase()}`, () => regrade(p.id, other)));
+        actions.appendChild(actionButton('Reopen (ungrade)', () => {
+          if (!confirm('Reopen this prop? Its picks will go ungraded and drop off the leaderboard until you grade it again.')) return;
+          sheetSave(() => api.post('/api/admin/props/ungrade', { id: p.id }));
+        }));
+      } else {
+        actions.appendChild(actionButton('Correct = YES', () => regrade(p.id, 'yes')));
+        actions.appendChild(actionButton('Correct = NO', () => regrade(p.id, 'no')));
+      }
+      actions.appendChild(actionButton('Delete prop', () => removeProp(p), 'btn danger tiny'));
+      gr.body.appendChild(actions);
+      frag.appendChild(gr.sec);
+
+      // Done saves whatever changed in the question, lock time or points.
+      frag.appendChild(sheetFooter({
+        manage: true,
+        onDone: () => {
+          const question = propDraft.question.trim();
+          if (!question) { adminErr(new Error('Question cannot be empty.')); return; }
+          const changes = {};
+          if (question !== p.question) changes.question = question;
+          if ((propDraft.locksAt || null) !== (p.locks_at || null)) changes.locks_at = propDraft.locksAt;
+          if (propDraft.points !== p.points) changes.points = propDraft.points;
+          if (Object.keys(changes).length === 0) { closeSheet(); return; }
+          sheetSave(() => api.post('/api/admin/props/edit', { id: p.id, ...changes }), { close: true });
+        },
+      }));
+      return frag;
+    }
+
+    function regrade(id, correct_answer) {
+      sheetSave(() => api.post('/api/admin/props/grade', { id, correct_answer }));
+    }
+
+    function removeProp(p) {
+      const picks = p.pick_count || 0;
+      const msg = picks
+        ? `Delete "${p.question}"? This also deletes the ${picksNote(picks)} made on it and updates the leaderboard.`
+        : `Delete "${p.question}"?`;
+      if (!confirm(msg)) return;
+      sheetSave(() => api.post('/api/admin/props/remove', { id: p.id, force: picks > 0 }), { close: true });
     }
 
     // --- ESPN fetch (now automatic on league/week change; button is a manual refresh) ---
@@ -941,10 +977,13 @@
       list.innerHTML = '<div class="empty">Fetching…</div>';
       try {
         const { games } = await api.get(`/api/admin/fetch-games?league=${league}&week=${week}&year=${year}`);
-        fetchedGames = games.map((g) => ({ ...g, selected: g.included }));
+        // Kickoff order, the same order players see.
+        fetchedGames = games
+          .map((g) => ({ ...g, selected: g.included }))
+          .sort((x, y) => new Date(x.start_time) - new Date(y.start_time));
         captureSelectionBaseline();
         renderAdminGames();
-        renderSpreadGameOptions();
+        renderSheet();
         updateFloatingSaveBar();
         status.textContent = `Loaded ${games.length} game${games.length === 1 ? '' : 's'} from ESPN`;
       } catch (err) {
@@ -986,14 +1025,15 @@
     // ignores Top 25/conference so an unranked team can still be found by
     // name. Every word typed has to match ("duke ccu" finds Coastal
     // Carolina @ Duke). With no search, checked games always stay visible
-    // so the Top 25/conference filters never hide part of the slate.
+    // so the Top 25/conference filters never hide part of the slate (games
+    // with a spread pick count as checked).
     function passesFilters(g) {
       const terms = document.getElementById('filterSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
       if (terms.length) {
         const text = searchText(g);
         return terms.every((t) => text.includes(t));
       }
-      if (g.selected || league !== 'NCAAB') return true;
+      if (g.selected || spreadShown(g) || league !== 'NCAAB') return true;
       if (document.getElementById('filterTop25').checked && !isRankedGame(g)) return false;
       const conf = document.getElementById('filterConf').value;
       if (conf && String(g.home_conf_id) !== conf && String(g.away_conf_id) !== conf) return false;
@@ -1004,99 +1044,147 @@
     document.getElementById('filterSearch').addEventListener('input', renderAdminGames);
     document.getElementById('filterConf').addEventListener('change', renderAdminGames);
 
+    // One row per ESPN game: tags show what's on it, unsaved changes
+    // included (straight pick and its points, spread pick and its line), and
+    // tapping it opens the game sheet.
+    // The spread a row shows: the staged one if there's a change, else the
+    // saved one. { homeLine, points, alt_line } or null.
+    function spreadShown(g) {
+      const staged = pendingSpreads.get(g.espn_event_id);
+      const sp = spreadFor(g);
+      if (staged) return staged.on ? { homeLine: staged.homeLine, points: staged.points, alt_line: sp ? sp.alt_line : espnHomeLine(g) !== null && staged.homeLine !== espnHomeLine(g) } : null;
+      return sp ? { homeLine: sp.home_line, points: sp.points, alt_line: sp.alt_line } : null;
+    }
+
     function renderAdminGames() {
       const list = document.getElementById('adminGamesList');
       document.getElementById('filterCount').textContent = '';
+      renderWeekSummary();
       if (fetchedGames.length === 0) {
         list.innerHTML = '<div class="empty">No games found from ESPN for this week yet.</div>';
         return;
       }
-      list.innerHTML = '';
-      let shown = 0;
-      fetchedGames.forEach((g, idx) => {
+      const rows = [];
+      fetchedGames.forEach((g) => {
         if (!passesFilters(g)) return;
-        shown += 1;
-        const kickoff = new Date(g.start_time);
-        const timeStr = kickoff.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-        const row = document.createElement('div');
-        row.className = `admin-list-item admin-game-card ${highlightClasses(g)}`;
+        const sp = spreadShown(g);
+        const unsaved = straightUnsaved(g) || pendingSpreads.has(g.espn_event_id);
+        const pts = (n) => `${n} pt${n === 1 ? '' : 's'}`;
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = `slate-row game-row${g.selected || sp ? '' : ' off'}`;
         row.innerHTML = `
-          <label class="admin-game-label">
-            <input type="checkbox" ${g.selected ? 'checked' : ''} data-idx="${idx}">
-            <span class="admin-game-team">
-              ${g.away_team_logo ? `<img src="${g.away_team_logo}" class="admin-game-logo" alt="">` : ''}
-              <span class="admin-game-abbr">${g.away_rank ? `<span class="rank-badge">#${g.away_rank}</span> ` : ''}${g.away_team_abbr}</span>
-            </span>
-            <span class="admin-game-at">@</span>
-            <span class="admin-game-team">
-              ${g.home_team_logo ? `<img src="${g.home_team_logo}" class="admin-game-logo" alt="">` : ''}
-              <span class="admin-game-abbr">${g.home_rank ? `<span class="rank-badge">#${g.home_rank}</span> ` : ''}${g.home_team_abbr}</span>
-            </span>
-          </label>
-          <div class="admin-game-meta">
-            <span style="color:var(--chalk-dim)">${timeStr}${g.odds_summary ? ` · ${g.odds_summary}` : (g.status === 'scheduled' ? ' · No line yet' : '')}</span>
-            <span class="admin-game-meta-right">
-              ${highlightBadges(g)}${g.already_saved ? '<span class="pill saved">saved</span>' : '<span class="pill">new</span>'}
-              <span class="pts-input" title="Points for a correct pick">Pts
-                <input type="number" min="1" max="${MAX_POINTS}" step="1" inputmode="numeric" value="${g.points}" aria-label="Points for ${g.away_team_abbr} at ${g.home_team_abbr}" ${g.selected ? '' : 'disabled'}>
-              </span>
-            </span>
-          </div>
-        `;
-        const ptsInput = row.querySelector('.pts-input input');
-        addPointsStepper(ptsInput);
-        row.querySelector('input[type=checkbox]').addEventListener('change', (e) => {
-          fetchedGames[idx].selected = e.target.checked;
-          ptsInput.disabled = !e.target.checked;
-          updateCount();
-          updateFloatingSaveBar();
-        });
-        ptsInput.addEventListener('change', () => {
-          const points = readPoints(ptsInput);
-          if (points === null) {
-            ptsInput.value = fetchedGames[idx].points;
-            document.getElementById('adminMsg').innerHTML =
-              `<div class="error-msg">Points must be a whole number from 1 to ${MAX_POINTS}.</div>`;
-            return;
-          }
-          fetchedGames[idx].points = points;
-          updateFloatingSaveBar();
-        });
-        list.appendChild(row);
+          <span class="slate-main">
+            <span class="slate-matchup">${matchupHtml(g)}</span>
+            <span class="slate-sub">${escapeHtml(gameSubText(g))}</span>
+          </span>
+          <span class="slate-tags">
+            ${g.selected ? `<span class="pill straight">Straight · ${pts(g.points)}</span>` : ''}
+            ${sp ? `<span class="pill spread">${escapeHtml(sp.homeLine === null ? 'Spread: no line yet' : favLabel(g, sp.homeLine))} · ${pts(sp.points)}</span>` : ''}
+            ${sp && sp.alt_line ? '<span class="pill alt-line">ALT LINE</span>' : ''}
+            ${!g.selected && !sp ? '<span class="slate-off">Not in slate</span>' : ''}
+            ${unsaved ? '<span class="pill unsaved">Unsaved</span>' : ''}
+            ${highlightBadges(g)}
+          </span>
+          ${CHEVRON}`;
+        row.addEventListener('click', () => openSheet({ kind: 'game', espnId: g.espn_event_id }));
+        rows.push(row);
       });
+      list.replaceChildren(...rows);
       const searching = !!document.getElementById('filterSearch').value.trim();
       if (league === 'NCAAB' || searching) {
         document.getElementById('filterCount').textContent =
-          `Showing ${shown} of ${fetchedGames.length}${searching && league === 'NCAAB' ? ' · searching all games' : ''}`;
-        if (shown === 0) list.innerHTML = '<div class="empty">No games match.</div>';
+          `Showing ${rows.length} of ${fetchedGames.length}${searching && league === 'NCAAB' ? ' · searching all games' : ''}`;
+        if (rows.length === 0) list.innerHTML = '<div class="empty">No games match.</div>';
       }
       updateCount();
     }
 
+    // What Save slate is about to save, e.g. "2 straight · 1 spread", next
+    // to Refresh and on the Save slate bar. Blank when nothing's unsaved.
     function updateCount() {
-      const n = fetchedGames.filter((g) => g.selected).length;
-      document.getElementById('selectedCount').textContent = n ? `${n} selected` : '';
+      const straight = fetchedGames.filter(straightUnsaved).length;
+      const spreads = pendingSpreads.size;
+      const text = straight || spreads ? `${straight} straight · ${spreads} spread` : '';
+      document.getElementById('selectedCount').textContent = text ? `To save: ${text}` : '';
+      document.getElementById('saveBarCounts').textContent = text;
     }
 
+    // Save slate: saves every staged change on the Games tab. Straight picks
+    // first (switched-on games added/updated, switched-off ones taken out),
+    // then spread picks (added, points changed, or deleted). Taking out a
+    // game or spread that players have picked deletes those picks, so each
+    // of those is confirmed; saying no leaves that one unsaved.
     async function saveSelectedGames() {
       const msg = document.getElementById('adminMsg');
-      const chosen = fetchedGames.filter((g) => g.selected);
-      if (chosen.length === 0) {
-        msg.innerHTML = '<div class="error-msg">Select at least one game.</div>';
+      if (!hasUnsavedSelectionChanges()) return;
+      const missingLine = [...pendingSpreads.entries()].find(([, c]) => c.on && !isHalfPoint(c.homeLine));
+      if (missingLine) {
+        const g = fetchedGames.find((x) => x.espn_event_id === missingLine[0]);
+        msg.innerHTML = `<div class="error-msg">Choose a line for the ${escapeHtml(g ? `${g.away_team_abbr} @ ${g.home_team_abbr}` : '')} spread pick first.</div>`;
         return;
       }
       const btn = document.getElementById('floatingSaveBtn');
       btn.disabled = true;
+      const done = { straight: 0, spread: 0, skipped: 0 };
       try {
-        await api.post('/api/admin/select-games', { games: chosen });
-        msg.innerHTML = `<div class="ok-msg">Saved ${chosen.length} games for ${league} ${weekText(league, year, week)}.</div>`;
-        captureSelectionBaseline();
-        updateFloatingSaveBar();
-        loadManagePicks();
+        // Straight picks.
+        if (fetchedGames.some(straightUnsaved)) {
+          const removed = fetchedGames.filter((g) => !g.selected && (selectionBaseline.get(g.espn_event_id) || {}).selected);
+          for (const g of removed) {
+            try {
+              await api.post('/api/admin/remove-game', { espn_event_id: g.espn_event_id });
+            } catch (err) {
+              if (!err.data || !err.data.needs_force) throw err;
+              if (!confirm(`${err.message} Remove it anyway?`)) {
+                g.selected = true; // keep it in the slate
+                done.skipped += 1;
+                continue;
+              }
+              await api.post('/api/admin/remove-game', { espn_event_id: g.espn_event_id, force: true });
+            }
+          }
+          const changed = fetchedGames.filter(straightUnsaved).length;
+          const chosen = fetchedGames.filter((g) => g.selected);
+          if (chosen.length) await api.post('/api/admin/select-games', { games: chosen });
+          done.straight = changed;
+          captureSelectionBaseline();
+        }
+
+        // Spread picks.
+        for (const [espnId, change] of [...pendingSpreads.entries()]) {
+          const g = fetchedGames.find((x) => x.espn_event_id === espnId);
+          const sp = g && spreadFor(g);
+          if (!g) { pendingSpreads.delete(espnId); continue; }
+          if (!change.on) {
+            if (sp) {
+              const picks = sp.pick_count || 0;
+              if (picks && !confirm(`Delete the spread pick ${sp.question}? This also deletes the ${picksNote(picks)} made on it and updates the leaderboard.`)) {
+                done.skipped += 1;
+                continue;
+              }
+              await api.post('/api/admin/props/remove', { id: sp.id, force: picks > 0 });
+            }
+          } else if (sp) {
+            if (change.points !== sp.points) await api.post('/api/admin/props/edit', { id: sp.id, points: change.points });
+          } else {
+            await api.post('/api/admin/props', { kind: 'spread', league, week, season_year: year, game: g, home_line: change.homeLine, points: change.points });
+          }
+          pendingSpreads.delete(espnId);
+          done.spread += 1;
+        }
+
+        const parts = [];
+        if (done.straight) parts.push(`${done.straight} straight`);
+        if (done.spread) parts.push(`${done.spread} spread`);
+        msg.innerHTML = `<div class="ok-msg">Saved ${league} ${weekText(league, year, week)}${parts.length ? `: ${parts.join(' · ')}` : ''}.`
+          + `${done.skipped ? ` ${done.skipped} change${done.skipped === 1 ? '' : 's'} left unsaved.` : ''}</div>`;
       } catch (err) {
-        msg.innerHTML = `<div class="error-msg">${err.message}</div>`;
+        msg.innerHTML = `<div class="error-msg">${escapeHtml(err.message)}</div>`;
       } finally {
         btn.disabled = false;
+        await loadAdminProps();
+        updateFloatingSaveBar();
       }
     }
 
@@ -1132,21 +1220,58 @@
     document.getElementById('manageEditsBtn').addEventListener('click', saveManageEdits);
 
     // --- Manage picks (admin can set/correct any player's pick, any time) ---
+    // Manage picks, in the same order as the player page: yes/no props on
+    // top, then straight games and spread picks together in kickoff order.
+    // Can be called twice back to back (refreshAdminView), so each list is
+    // built off-DOM and swapped in at once, and a stale load is dropped.
+    let manageLoadSeq = 0;
     async function loadManagePicks() {
-      loadManagePropPicks();
+      const seq = ++manageLoadSeq;
+      const propsList = document.getElementById('managePropPicksList');
       const list = document.getElementById('managePicksList');
       list.innerHTML = '<div class="empty">Loading…</div>';
       try {
-        const { games } = await api.get(`/api/games?league=${league}&week=${week}&year=${year}`);
-        if (games.length === 0) {
+        const qs = `league=${league}&week=${week}&year=${year}`;
+        const [{ games }, { props }] = await Promise.all([
+          api.get(`/api/games?${qs}`),
+          api.get(`/api/admin/props?${qs}`),
+        ]);
+        if (seq !== manageLoadSeq) return;
+
+        const yesNo = props.filter((p) => p.kind !== 'spread');
+        const spreads = props.filter((p) => p.kind === 'spread' && p.game_start);
+        const propsFrag = document.createDocumentFragment();
+        if (yesNo.length) {
+          propsFrag.appendChild(sectionLabel(yesNo.length === 1 ? 'Prop' : `Props · ${yesNo.length}`));
+          yesNo.forEach((prop) => propsFrag.appendChild(renderManagePropItem(prop)));
+        }
+        propsList.replaceChildren(propsFrag);
+
+        const items = [
+          ...games.map((g) => ({ at: g.start_time, kind: 0, id: g.id, render: () => renderManagePickGame(g) })),
+          ...spreads.map((p) => ({ at: p.game_start, kind: 1, id: p.id, render: () => renderManagePropItem(p) })),
+        ];
+        if (items.length === 0) {
           list.innerHTML = '<div class="empty">No saved games yet for this week. Select and save games above first.</div>';
           return;
         }
-        list.innerHTML = '';
-        games.forEach((g) => list.appendChild(renderManagePickGame(g)));
+        // Same kickoff: the straight game first, then its spread.
+        items.sort((x, y) => new Date(x.at) - new Date(y.at) || x.kind - y.kind || x.id - y.id);
+        const frag = document.createDocumentFragment();
+        frag.appendChild(sectionLabel(`Games · ${items.length}`));
+        items.forEach((it) => frag.appendChild(it.render()));
+        list.replaceChildren(frag);
       } catch (err) {
-        list.innerHTML = `<div class="error-msg">${err.message}</div>`;
+        if (seq === manageLoadSeq) list.innerHTML = `<div class="error-msg">${err.message}</div>`;
       }
+    }
+
+    function sectionLabel(text) {
+      const label = document.createElement('div');
+      label.className = 'section-label';
+      label.style.marginTop = '20px';
+      label.textContent = text;
+      return label;
     }
 
     function renderManagePickGame(g) {
@@ -1166,6 +1291,7 @@
           ${g.away_rank ? `#${g.away_rank} ` : ''}${g.away_team_abbr} @
           ${g.home_team_logo ? `<img src="${g.home_team_logo}" class="admin-game-logo" alt="">` : ''}
           ${g.home_rank ? `#${g.home_rank} ` : ''}${g.home_team_abbr}
+          <span class="pill straight">Straight</span>
           <span style="color:var(--chalk-dim);font-size:0.78rem"> — ${timeStr}${statusTag}</span>
           ${highlightBadges(g)}
         </span>
@@ -1269,48 +1395,39 @@
       return row;
     }
 
-    // --- Manage prop picks (same flow as games, YES/NO instead of teams) ---
-    async function loadManagePropPicks() {
-      const list = document.getElementById('managePropPicksList');
-      try {
-        const { props } = await api.get(`/api/admin/props?league=${league}&week=${week}&year=${year}`);
-        // Built off-DOM and swapped in at once: this can be called twice
-        // back to back (refreshAdminView), and appending in place would
-        // double the list.
-        const frag = document.createDocumentFragment();
-        if (props.length) {
-          const label = document.createElement('div');
-          label.className = 'section-label';
-          label.style.marginTop = '20px';
-          label.textContent = props.length === 1 ? 'Prop' : `Props · ${props.length}`;
-          frag.appendChild(label);
-        }
-        props.forEach((prop) => frag.appendChild(renderManagePropItem(prop)));
-        list.replaceChildren(frag);
-      } catch (err) {
-        list.innerHTML = `<div class="error-msg">${err.message}</div>`;
-      }
-    }
-
+    // --- Manage prop & spread picks (same flow as games) ---
     function renderManagePropItem(prop) {
       const wrap = document.createElement('div');
       wrap.className = 'admin-list-item manage-pick-game';
+      const isSpread = prop.kind === 'spread';
 
+      const locked = isSpread
+        ? prop.game_status !== 'scheduled' || new Date(prop.game_start) <= new Date()
+        : prop.locks_at && new Date(prop.locks_at) <= new Date();
       const statusTag = (prop.status === 'closed'
         ? ` · Graded ${answerLabel(prop, prop.correct_answer)}`
-        : (prop.locks_at && new Date(prop.locks_at) <= new Date() ? ' · Locked' : ' · Open'))
+        : (locked ? ' · Locked' : ' · Open'))
         + (prop.points > 1 ? ` · ${prop.points} pts` : '');
 
       const header = document.createElement('div');
       header.className = 'manage-pick-header';
       const q = document.createElement('span');
       q.className = 'manage-pick-header-matchup';
-      q.textContent = prop.kind === 'spread'
-        ? `Spread: ${spreadSideLabel(prop, 'away')} @ ${spreadSideLabel(prop, 'home')}${prop.alt_line ? ' (alt line)' : ''}`
-        : prop.question;
+      if (isSpread) {
+        const logo = (src) => (src ? `<img src="${escapeHtml(src)}" class="admin-game-logo" alt="">` : '');
+        q.innerHTML = `${logo(prop.away_team_logo)} ${escapeHtml(spreadSideLabel(prop, 'away'))} @ `
+          + `${logo(prop.home_team_logo)} ${escapeHtml(spreadSideLabel(prop, 'home'))} `
+          + '<span class="pill spread">Spread</span>'
+          + (prop.alt_line ? ' <span class="pill alt-line">ALT LINE</span>' : '');
+      } else {
+        q.textContent = prop.question;
+      }
       const status = document.createElement('span');
       status.style.cssText = 'color:var(--chalk-dim);font-size:0.78rem';
-      status.textContent = ` —${statusTag}`;
+      const when = isSpread
+        ? ` ${new Date(prop.game_start).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
+        : '';
+      status.textContent = ` — ${`${when}${statusTag}`.replace(/^ (· )?/, '')}`;
       q.appendChild(status);
       const toggleBtn = document.createElement('button');
       toggleBtn.className = 'btn secondary manage-toggle-btn';

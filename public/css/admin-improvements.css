@@ -92,38 +92,7 @@
 }
 /* .floating-save-bar / .floating-save-text styling lives in style.css. */
 
-/* --- ESPN fetch-list game card: two-line layout with logos, replacing the
-   old single crowded line --- */
-.admin-list-item.admin-game-card {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  padding: 12px 14px;
-}
-.admin-game-label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-  font-size: 0.95rem;
-}
-.admin-game-label input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--gold); flex-shrink: 0; }
-.admin-game-team { display: flex; align-items: center; gap: 8px; }
-.admin-game-logo { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; }
-.admin-game-abbr { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; letter-spacing: 0.01em; }
-.admin-game-at { color: var(--chalk-dim); font-family: var(--font-display); font-weight: 700; font-size: 1rem; }
-.admin-game-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 0.78rem;
-  padding-left: 30px; /* aligns under the team names, past the checkbox */
-  flex-wrap: wrap;
-}
-
 /* --- Point values (Games tab rows + prop cards) --- */
-.admin-game-meta-right { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pts-input {
   display: inline-flex;
   align-items: center;
@@ -181,9 +150,7 @@
 .pts-stepper input:focus { outline: none; box-shadow: none; }
 .pts-stepper:has(input:disabled) { opacity: 0.45; }
 .pts-stepper:has(input:disabled) button { cursor: default; pointer-events: none; }
-.admin-prop-item .pts-input { margin-bottom: 10px; }
 .pts-input .pts-note { color: var(--accent-text); text-transform: none; letter-spacing: 0; }
-.prop-form-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
 
 /* --- NCAAB game filters (Games tab) --- */
 .game-filters {
@@ -220,29 +187,8 @@
 .filter-conf select { width: auto; max-width: 180px; height: 36px; padding: 0 10px; font-size: 0.85rem; }
 .filter-count { color: var(--chalk-dim); font-size: 0.78rem; margin-left: auto; }
 
-/* --- Spread picks (Props tab) --- */
-.prop-kind-toggle { margin-bottom: 12px; }
-.spread-game-search { display: block; max-width: none; width: 100%; margin-bottom: 8px; }
-.field-label { display: block; font-size: 0.75rem; font-weight: 700; color: var(--dim); margin-bottom: 6px; }
-
-/* Game results under the search box */
-.spread-results { display: grid; gap: 2px; max-height: 240px; overflow-y: auto; }
-.spread-results-group { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); padding: 6px 10px 2px; }
-.spread-results-empty { font-size: 0.82rem; color: var(--dim); padding: 6px 10px; }
-.spread-result {
-  display: flex; justify-content: space-between; align-items: center; gap: 10px;
-  text-align: left; background: transparent; border: 1px solid transparent; border-radius: 8px;
-  padding: 6px 10px; color: var(--text); cursor: pointer;
-}
-.spread-result:hover { background: var(--surface2); }
-.spread-result.selected { background: var(--surface2); border-color: var(--accent-border); }
-/* Already has a spread pick this week */
-.spread-result:disabled { cursor: default; opacity: 0.45; }
-.spread-result:disabled:hover { background: transparent; }
-.spread-result .m { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; }
-.spread-result .s { font-size: 0.75rem; color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; }
-
-/* Line ladder: away favored on the left, home favored on the right */
+/* --- Spread line ladder (game sheet): away favored on the left, home
+   favored on the right --- */
 .spread-ladder-ends { display: flex; justify-content: space-between; gap: 8px; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); margin-bottom: 6px; }
 .spread-ladder { display: grid; grid-template-columns: 32px repeat(9, minmax(0, 1fr)) 32px; gap: 4px; padding-bottom: 14px; }
 .spread-ladder button {
@@ -260,10 +206,100 @@
   .spread-ladder { grid-template-columns: 28px repeat(5, minmax(0, 1fr)) 28px; }
   .spread-ladder .far { display: none; }
 }
-.spread-summary { font-family: var(--font-display); font-weight: 700; font-size: 1.45rem; margin: 4px 0 2px; }
-.spread-summary .dim { color: var(--dim); font-size: 1rem; font-weight: 600; }
 .spread-line-note { font-size: 0.78rem; color: var(--dim); margin: 0 0 4px; line-height: 1.5; }
 .spread-line-note .spread-warn { color: var(--wrong); font-weight: 700; }
 .pill.spread { color: var(--cyan); background: var(--cyan-soft); }
+.pill.straight { color: var(--accent-text); background: var(--accent-soft); }
 .pill.alt-line { color: var(--orange); background: var(--orange-soft); }
-.admin-spread-item .q .dim { color: var(--dim); font-weight: 400; }
+
+.admin-game-logo { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; }
+.admin-game-abbr { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; letter-spacing: 0.01em; }
+.admin-game-at { color: var(--chalk-dim); font-family: var(--font-display); font-weight: 700; font-size: 1rem; }
+
+/* --- Games tab: props, then ESPN games; each row opens the sheet --- */
+.week-summary { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; }
+.sum-chip { font-size: 0.72rem; font-weight: 800; padding: 5px 10px; border-radius: 999px; background: var(--surface2); color: var(--text); }
+.sum-chip.straight { color: var(--accent-text); background: var(--accent-soft); }
+.sum-chip.spread { color: var(--cyan); background: var(--cyan-soft); }
+.slate-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 20px 0 8px; }
+.slate-section-head .section-label { margin: 0; }
+.empty.slim { padding: 14px; margin-bottom: 8px; }
+.slate-row {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; min-height: 64px;
+  margin-bottom: 8px; padding: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  color: var(--text); text-align: left; font: inherit; cursor: pointer;
+}
+.slate-row:hover { border-color: var(--accent-border); }
+.slate-row.off { background: transparent; }
+.slate-row.off .admin-game-abbr { color: var(--dim); }
+.slate-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.slate-title { font-weight: 700; font-size: 0.9rem; line-height: 1.3; }
+.slate-matchup { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.slate-sub { font-size: 0.74rem; color: var(--dim); font-weight: 600; }
+.slate-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; max-width: 48%; }
+.slate-off { font-size: 0.72rem; color: var(--faint); font-weight: 700; }
+.slate-chev { color: var(--faint); flex-shrink: 0; }
+.pill.prop { color: var(--text); background: var(--surface2); }
+.pill.unsaved { color: var(--orange); background: var(--orange-soft); }
+
+/* --- The sheet: slides up from the bottom over a dimmed page --- */
+body.sheet-open { overflow: hidden; }
+.sheet-scrim { position: fixed; inset: 0; z-index: 10000; background: rgba(0, 0, 0, 0.6); }
+.sheet {
+  position: fixed; left: 50%; bottom: 0; z-index: 10001;
+  transform: translateX(-50%);
+  width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto;
+  background: var(--surface);
+  border-top: 1px solid var(--line2);
+  border-radius: 20px 20px 0 0;
+  padding: 8px 16px calc(18px + env(safe-area-inset-bottom));
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5);
+}
+.sheet[hidden], .sheet-scrim[hidden] { display: none; }
+.sheet-grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line2); margin: 0 auto 12px; }
+.sheet-head { display: flex; align-items: center; gap: 10px; }
+.sheet-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-family: var(--font-display); font-weight: 700; font-size: 1.5rem; }
+.sheet-title .admin-game-abbr { font-size: 1.5rem; }
+.sheet-title .admin-game-logo { width: 30px; height: 30px; }
+.sheet-close {
+  margin-left: auto; flex-shrink: 0;
+  width: 40px; height: 40px; border: 0; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface2); color: var(--text); cursor: pointer;
+}
+.sheet-sub { font-size: 0.78rem; color: var(--dim); font-weight: 600; margin: 4px 0 10px; }
+.sheet-sec { padding: 14px 0; border-top: 1px solid var(--line); }
+.sheet-sec-head { display: flex; align-items: center; gap: 12px; }
+.sheet-sec-t { font-weight: 800; font-size: 0.95rem; }
+.sheet-sec-s { font-size: 0.76rem; color: var(--dim); font-weight: 600; margin-top: 2px; }
+.sheet-sec-body { margin-top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.sheet-sec-body:empty { display: none; }
+.sheet-sec-body .field { width: 100%; margin-bottom: 0; }
+.sheet-sec-body .spread-ladder-ends, .sheet-sec-body > div:has(.spread-ladder) { width: 100%; }
+.sheet textarea {
+  width: 100%; min-height: 70px; padding: 10px 12px;
+  background: var(--surface2); border: 1px solid var(--line2); border-radius: 12px;
+  color: var(--text); font-size: 0.9rem; resize: vertical;
+}
+.sheet-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.sheet-note { font-size: 0.74rem; color: var(--orange); font-weight: 700; }
+.sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.sheet-foot .btn { width: auto; padding-left: 28px; padding-right: 28px; }
+.linkish { background: none; border: 0; padding: 8px 0; color: var(--accent-text); font-weight: 800; font-size: 0.85rem; cursor: pointer; }
+.switch {
+  position: relative; flex-shrink: 0; margin-left: auto;
+  width: 50px; height: 30px; padding: 0; border: 0; border-radius: 999px;
+  background: var(--line2); cursor: pointer;
+}
+.switch::after {
+  content: ''; position: absolute; top: 3px; left: 3px;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: var(--text); transition: left 0.15s;
+}
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"]::after { left: 23px; background: var(--on-accent); }
+.sheet-fields { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+#sheetMsg:not(:empty) { margin-bottom: 8px; }
+.sheet-sec > .sheet-sec-body:first-child { margin-top: 0; }
