@@ -190,3 +190,4 @@ CREATE TABLE IF NOT EXISTS prop_picks (
 
 CREATE INDEX IF NOT EXISTS idx_props_week ON props(league, season_year, week);
 CREATE INDEX IF NOT EXISTS idx_prop_picks_user ON prop_picks(user_id);
+CREATE INDEX IF NOT EXISTS idx_prop_picks_prop ON prop_picks(prop_id);

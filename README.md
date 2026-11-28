@@ -285,6 +285,10 @@ Dockerfile, .dockerignore
 samples/                Example configs to copy from: .env.example, docker-compose.example.yml
 ```
 
+Stylesheets and scripts are linked with a version (`style.css?v=2026-11-28`). Browsers cache any
+file requested with a `?v=` for a year, so **bump the version in every page that links a file
+whenever you change it** — otherwise phones keep the old copy. Pages themselves are never cached.
+
 ## Contributing
 
 This started as a small project for a private friend-group challenge, so there's no formal

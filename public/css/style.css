@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&family=Manrope:wght@500;600;700;800&display=swap');
-
 /* "Sportsbook night" theme. Dark is the default; public/js/theme.js sets
    data-theme="light" on <html> when the player picks Light (or System on a
    light-mode device). Every color below comes from these tokens. */
@@ -126,6 +124,19 @@ html, body {
 }
 
 button, input, select, textarea { font-family: inherit; }
+/* Hover effects (the faint green on a team row, highlighted borders) only
+   apply on devices with a mouse — see the @media (hover: hover) rules. On a
+   phone a tapped element stays "hovered" until the next tap or scroll, so
+   a team you'd just un-picked kept looking picked. */
+/* Phones: no zooming at all, pinch or double-tap (a quick second tap on
+   − / + or a team zoomed the page). Scrolling still works. See also the
+   viewport tag and js/no-zoom.js. */
+html { touch-action: pan-x pan-y; }
+/* iPhones zoom the page in when a text box under 16px gets focus, so on
+   touch screens every text box, number box and dropdown is at least 16px. */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px !important; }
+}
 
 h1, h2, h3, .display {
   font-family: var(--font-display);
@@ -185,7 +196,7 @@ a { color: var(--accent-text); }
   border-radius: 999px;
   white-space: nowrap;
 }
-.scorebar nav a:hover { color: var(--text); }
+@media (hover: hover) { .scorebar nav a:hover { color: var(--text); } }
 .scorebar nav a.active { color: var(--on-accent); background: var(--accent); }
 
 /* --- League tabs + week nav --- */
@@ -213,7 +224,7 @@ a { color: var(--accent-text); }
   font-size: 0.82rem;
   font-weight: 700;
 }
-.league-tab:hover { color: var(--text); }
+@media (hover: hover) { .league-tab:hover { color: var(--text); } }
 .league-tab.active {
   background: var(--seg);
   color: var(--text);
@@ -252,7 +263,7 @@ a { color: var(--accent-text); }
   font-size: 1.2rem;
   cursor: pointer;
 }
-.week-nav button:hover { border-color: var(--accent-border); }
+@media (hover: hover) { .week-nav button:hover { border-color: var(--accent-border); } }
 
 .section-label {
   font-size: 0.7rem;
@@ -355,7 +366,7 @@ a { color: var(--accent-text); }
   background: none; color: var(--dim);
   cursor: pointer;
 }
-.icon-btn:hover { color: var(--text); }
+@media (hover: hover) { .icon-btn:hover { color: var(--text); } }
 .icon-btn[aria-expanded="true"] { color: var(--accent-text); background: var(--accent-soft); }
 
 .bug {
@@ -379,7 +390,7 @@ a { color: var(--accent-text); }
   transition: background 0.12s;
 }
 .bug-row + .bug-row { border-top: 1px solid var(--line2); }
-.bug-row:hover:not(:disabled) { background: var(--accent-soft); }
+@media (hover: hover) { .bug-row:hover:not(:disabled) { background: var(--accent-soft); } }
 .bug-row:disabled { cursor: default; }
 .bug-row img { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; }
 .bug-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
@@ -469,9 +480,39 @@ a { color: var(--accent-text); }
 }
 .picks-edited-note { font-weight: 700; }
 
-/* The picks / matchup panels the meta-line buttons open */
+/* The picks / matchup panels the meta-line buttons open. Each sits in a
+   drawer that eases open and shut (index.html: setDrawer / fillPanel). */
 .card-panels { padding: 0 12px; }
-.card-panels > .picks-reveal, .card-panels > .matchup-panel { margin: 0 0 12px; }
+.drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.drawer.open { grid-template-rows: 1fr; }
+.drawer-inner { min-height: 0; overflow: hidden; }
+/* Fully open: let the Admin-edited time popup spill outside the panel. */
+.drawer.settled .drawer-inner { overflow: visible; }
+.drawer-inner > * {
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 0.28s ease, transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.drawer-inner > .picks-reveal, .drawer-inner > .matchup-panel { margin: 0; }
+/* The little bar under an open panel, pointing up: tap to close it. */
+.drawer-close {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 30px; margin: 0 0 4px; padding: 0;
+  background: none; border: 0; cursor: pointer;
+  color: var(--line2); transition: color 0.15s;
+}
+.drawer-close svg { display: block; }
+.drawer-close:focus-visible { color: var(--dim); }
+@media (hover: hover) { .drawer-close:hover { color: var(--dim); } }
+.drawer.open .drawer-inner > * { opacity: 1; transform: none; }
+.drawer.instant, .drawer.instant .drawer-inner > * { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .drawer, .drawer-inner > * { transition: none; }
+}
 
 .rank-badge { color: var(--accent-text); font-weight: 700; font-size: 0.8em; }
 
@@ -486,7 +527,7 @@ a { color: var(--accent-text); }
   cursor: pointer;
   padding: 6px 0;
 }
-.reveal-btn:hover { color: var(--text); }
+@media (hover: hover) { .reveal-btn:hover { color: var(--text); } }
 .picks-reveal {
   margin-top: 6px;
   background: var(--surface2);
@@ -743,12 +784,12 @@ a { color: var(--accent-text); }
   width: 100%;
   text-decoration: none;
 }
-.btn:hover { filter: brightness(1.05); }
+@media (hover: hover) { .btn:hover { filter: brightness(1.05); } }
 .btn.secondary { background: var(--surface2); box-shadow: inset 0 0 0 1px var(--line2); color: var(--text); width: auto; font-weight: 700; }
-.btn.secondary:hover { box-shadow: inset 0 0 0 1px var(--accent-border); }
+@media (hover: hover) { .btn.secondary:hover { box-shadow: inset 0 0 0 1px var(--accent-border); } }
 .btn.ghost { background: transparent; box-shadow: none; color: var(--dim); width: auto; font-weight: 700; }
 .btn.danger { background: transparent; box-shadow: inset 0 0 0 1px var(--line2); color: var(--danger); width: auto; font-weight: 700; padding: 6px 12px; font-size: 0.82rem; }
-.btn.danger:hover { box-shadow: inset 0 0 0 1px var(--danger); }
+@media (hover: hover) { .btn.danger:hover { box-shadow: inset 0 0 0 1px var(--danger); } }
 .btn:disabled { opacity: 0.5; cursor: default; filter: none; }
 
 .switcher { text-align: center; margin-top: 16px; font-size: 0.85rem; color: var(--dim); }
@@ -949,7 +990,7 @@ button.admin-edited-badge {
   line-height: inherit;
   cursor: pointer;
 }
-button.admin-edited-badge:hover { filter: brightness(1.12); }
+@media (hover: hover) { button.admin-edited-badge:hover { filter: brightness(1.12); } }
 button.admin-edited-badge:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .admin-edit-anchor { position: relative; display: inline-block; }
 .admin-edit-pop {
