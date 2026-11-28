@@ -84,6 +84,14 @@ CREATE TABLE IF NOT EXISTS games (
   away_score INTEGER,
   status TEXT NOT NULL DEFAULT 'scheduled', -- scheduled | in_progress | final
   status_detail TEXT, -- live quarter/clock text from ESPN, e.g. "8:23 - 3rd Quarter"; only meaningful while in_progress
+  -- Live football situation from ESPN, set only while a play is on (NULL
+  -- at halftime, between quarters, and once the game ends; never set for
+  -- basketball): which side has the ball, "3rd & 7 at NO 45" and its
+  -- short form "3rd & 7", and whether it's a red-zone drive.
+  possession TEXT, -- 'home' | 'away' | NULL
+  down_distance TEXT,
+  down_distance_short TEXT,
+  red_zone INTEGER NOT NULL DEFAULT 0,
   winner TEXT, -- 'home' | 'away' | 'tie' | NULL
   home_rank INTEGER, -- AP Top 25 rank (1-25), NULL if unranked
   away_rank INTEGER,

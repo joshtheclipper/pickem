@@ -61,15 +61,35 @@ function syncSpreadAltLines() {
   })();
 }
 
+// A game that's on now: ESPN says it's in progress, or it's past kickoff
+// and the sync hasn't seen it start yet.
+const LIVE_SQL = "(status = 'in_progress' OR (status = 'scheduled' AND start_time <= ?))";
+
+// True when a football game (NFL/NCAAF) is on right now. The server syncs
+// those every 30 seconds so down & distance stays close to live.
+function footballIsLive() {
+  return !!db
+    .prepare(`SELECT 1 FROM games WHERE league IN ('NFL','NCAAF') AND ${LIVE_SQL} LIMIT 1`)
+    .get(new Date().toISOString());
+}
+
 /**
  * Re-fetches scores for all non-final games currently in the DB and grades
  * any picks attached to games that just went final. Safe to call repeatedly
  * (e.g. from a cron job or a manual "Sync Now" button).
+ *
+ * liveFootballOnly: only refetch the NFL/NCAAF weeks that have a game on
+ * right now — the cheap 30-second pass between the full 2-minute syncs.
  */
-async function syncAndGrade() {
-  const pendingGames = db
-    .prepare("SELECT DISTINCT league, season_year, week FROM games WHERE status != 'final'")
-    .all();
+async function syncAndGrade({ liveFootballOnly = false } = {}) {
+  const pendingGames = liveFootballOnly
+    ? db
+        .prepare(
+          `SELECT DISTINCT league, season_year, week FROM games
+           WHERE league IN ('NFL','NCAAF') AND ${LIVE_SQL}`
+        )
+        .all(new Date().toISOString())
+    : db.prepare("SELECT DISTINCT league, season_year, week FROM games WHERE status != 'final'").all();
 
   let updatedGames = 0;
   let gradedPicks = 0;
@@ -85,6 +105,7 @@ async function syncAndGrade() {
 
     const updateStmt = db.prepare(`
       UPDATE games SET home_score = ?, away_score = ?, status = ?, status_detail = ?, winner = ?,
+        possession = ?, down_distance = ?, down_distance_short = ?, red_zone = ?,
         home_rank = ?, away_rank = ?,
         -- ESPN drops the line once a game tips off; keep the last one we saw.
         odds_summary = COALESCE(?, odds_summary),
@@ -99,6 +120,10 @@ async function syncAndGrade() {
         ev.status,
         ev.status_detail,
         ev.winner,
+        ev.possession,
+        ev.down_distance,
+        ev.down_distance_short,
+        ev.red_zone,
         ev.home_rank,
         ev.away_rank,
         ev.odds_summary,
@@ -146,4 +171,4 @@ async function syncAndGrade() {
   return { updatedGames, gradedPicks, gradedSpreads, checkedGroups: pendingGames.length };
 }
 
-module.exports = { syncAndGrade, gradeSpreadProps };
+module.exports = { syncAndGrade, gradeSpreadProps, footballIsLive };

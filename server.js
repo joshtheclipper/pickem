@@ -13,7 +13,7 @@ const adminRoutes = require('./routes/admin');
 const pushRoutes = require('./routes/push');
 const avatarRoutes = require('./routes/avatars');
 const push = require('./services/push');
-const { syncAndGrade } = require('./services/grading');
+const { syncAndGrade, footballIsLive } = require('./services/grading');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -37,22 +37,31 @@ app.listen(PORT, () => {
   console.log(`Pick'em app running at http://localhost:${PORT}`);
 });
 
-// Auto-sync scores every 2 minutes so games get graded without anyone
-// needing to click "Sync Now". Disable by setting DISABLE_CRON=true.
+// Auto-sync scores so games get graded without anyone needing to click
+// "Sync Now": everything every 2 minutes, plus every 30 seconds for NFL/NCAAF
+// weeks with a game on, so the live down & distance stays close to the
+// action. Disable by setting DISABLE_CRON=true.
 if (process.env.DISABLE_CRON !== 'true') {
-  cron.schedule('*/2 * * * *', async () => {
+  let syncing = false; // a slow ESPN response mustn't stack syncs up
+  cron.schedule('*/30 * * * * *', async () => {
+    if (syncing) return;
+    const full = new Date().getSeconds() < 30 && new Date().getMinutes() % 2 === 0;
+    if (!full && !footballIsLive()) return;
+    syncing = true;
     try {
-      const result = await syncAndGrade();
-      if (result.gradedPicks > 0 || result.updatedGames > 0) {
+      const result = await syncAndGrade({ liveFootballOnly: !full });
+      if (result.gradedPicks > 0 || (full && result.updatedGames > 0)) {
         console.log(
           `[cron] Synced: ${result.updatedGames} games updated, ${result.gradedPicks} picks graded`
         );
       }
     } catch (err) {
       console.error('[cron] Sync failed:', err.message);
+    } finally {
+      syncing = false;
     }
   });
-  console.log('Auto-sync cron scheduled (every 2 min)');
+  console.log('Auto-sync cron scheduled (every 2 min, every 30s while football is live)');
 
   // Every 5 min, push a reminder to opted-in players who haven't picked a
   // game kicking off (or a prop locking) within the next hour.

@@ -24,6 +24,7 @@ function validAnswer(prop, answer) {
 // team ids/odds the "View matchup" panel uses.
 const SPREAD_GAME_COLS = [
   'start_time', 'status', 'status_detail', 'winner', 'home_score', 'away_score',
+  'possession', 'down_distance', 'down_distance_short', 'red_zone',
   'home_team', 'home_team_abbr', 'home_team_logo', 'home_rank', 'home_team_id',
   'away_team', 'away_team_abbr', 'away_team_logo', 'away_rank', 'away_team_id',
   'odds_summary', 'league', 'season_year', 'week',

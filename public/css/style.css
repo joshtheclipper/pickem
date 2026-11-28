@@ -429,14 +429,45 @@ a { color: var(--accent-text); }
 .bug-row.lost .bug-line { background: rgba(0, 0, 0, 0.25); color: #fff; }
 .bug-row.picked .rank-badge, .bug-row.won .rank-badge, .bug-row.lost .rank-badge { color: inherit; opacity: 0.8; }
 
-/* Yes/no props: cyan ring on the right answer once graded, so it reads
-   clearly next to a wrong (red) pick. box-shadow so nothing shifts. */
-.prop.graded .prop-btn.correct-pick:disabled {
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 2px var(--cyan);
-  color: var(--text);
+/* Yes/no prop cards: the question sits between the meta line and the
+   YES / NO rows. */
+.kind-prop { color: var(--text); font-weight: 800; }
+.card-question { padding: 6px 12px 4px; font-size: 1rem; font-weight: 800; line-height: 1.3; }
+
+/* Live football: a football beside the team with the ball, and the down &
+   distance under the teams (red inside the 20). */
+.bug-ball { display: inline-flex; align-self: center; color: #c98b4e; }
+.bug-ball .laces { stroke: var(--surface2); }
+.bug-row.picked .bug-ball, .bug-row.won .bug-ball { color: var(--on-accent); }
+.bug-row.picked .bug-ball .laces, .bug-row.won .bug-ball .laces { stroke: var(--accent); }
+.bug-row.lost .bug-ball { color: #fff; }
+.bug-row.lost .bug-ball .laces { stroke: var(--wrong); }
+.bug-situation {
+  display: flex; align-items: center; gap: 8px;
+  margin: -4px 12px 12px; padding: 7px 10px;
+  border-radius: 10px; background: var(--surface2);
+  font-size: 0.78rem; font-weight: 700; color: var(--dim);
 }
-.prop.graded .prop-btn.correct-pick.picked:disabled { color: var(--on-accent); }
+.bug-situation .sit-down { font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; letter-spacing: 0.02em; color: var(--text); }
+.bug-situation.red-zone { background: var(--red-soft); }
+.bug-situation.red-zone .sit-down { color: var(--red); }
+.bug-situation .sit-rz {
+  margin-left: auto; padding: 3px 7px; border-radius: 999px;
+  font-size: 0.62rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--red); background: var(--red-soft);
+}
+
+/* Red ! on the picks button: an admin changed this player's pick. The
+   Admin-edited button with the time is inside the panel it opens. */
+.icon-btn { position: relative; }
+.admin-alert {
+  position: absolute; top: 5px; right: 7px;
+  width: 15px; height: 15px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--red); color: #fff; border: 2px solid var(--surface);
+  font-size: 9px; font-weight: 900; line-height: 1;
+}
+.picks-edited-note { font-weight: 700; }
 
 /* The picks / matchup panels the meta-line buttons open */
 .card-panels { padding: 0 12px; }
@@ -478,44 +509,6 @@ a { color: var(--accent-text); }
 .pick-row-team { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; color: var(--dim); }
 .pick-row.pick-correct .pick-row-team { color: var(--accent-text); }
 .pick-row.pick-incorrect .pick-row-team { color: var(--down); }
-
-/* --- Prop questions --- */
-.prop {
-  position: relative;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 12px 12px 0;
-  margin-bottom: 12px;
-  box-shadow: var(--card-shadow);
-}
-.prop-question { font-size: 1.05rem; font-weight: 800; margin-bottom: 12px; line-height: 1.3; }
-.prop-choices { display: flex; gap: 8px; margin-bottom: 4px; }
-.prop-btn {
-  flex: 1;
-  height: 48px;
-  background: var(--surface2);
-  border: 1.5px solid var(--line2);
-  color: var(--text);
-  border-radius: 12px;
-  cursor: pointer;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.25rem;
-  letter-spacing: 0.03em;
-}
-.prop-btn:hover:not(:disabled) { border-color: var(--accent-border); }
-.prop-btn:disabled { cursor: default; }
-.prop.graded .prop-btn:disabled { color: var(--dim); }
-.prop-btn.picked,
-.prop.graded .prop-btn.picked:disabled { background: var(--accent); color: var(--on-accent); border-color: var(--accent-border); }
-.prop.graded-incorrect .prop-btn.picked,
-.prop.graded-incorrect .prop-btn.picked:disabled { background: var(--wrong); border-color: var(--wrong); color: #fff; }
-.prop-status {
-  display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  font-size: 0.75rem; font-weight: 600; color: var(--dim); margin-bottom: 10px;
-}
-.prop-status .status-final { color: var(--dim); border: 1px solid var(--line2); }
 
 /* "3 pts" badge on games/props worth more than 1 point */
 .pts-chip {

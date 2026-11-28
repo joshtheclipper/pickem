@@ -17,7 +17,8 @@ account required beyond a place to host it.
   narrows the 400+ Division I games a week by team search, Top 25 and conference.
 - **Point values.** Each game and prop is worth 1 point by default; the admin can set any whole
   number from 1 to 100. Changing a value after grading re-scores the standings immediately.
-- **Auto-grading.** Scores sync from ESPN's public scoreboard feed every 15 minutes and correct
+- **Auto-grading.** Scores sync from ESPN's public scoreboard feed every 2 minutes (every 30 seconds
+  while an NFL or college football game is on, for the live down & distance) and correct
   picks are graded automatically — no manual score entry. A "Sync now" button is also available
   for on-demand refreshes.
 - **Leaderboard.** Ranked by points (then correct picks), overall or filtered to a single league.
@@ -99,7 +100,7 @@ All configuration is via environment variables (see `.env.example`):
 | `JWT_SECRET` | Yes | — | Signs login session tokens. Use a long random string. |
 | `PORT` | No | `3000` | Port the server listens on. |
 | `DB_PATH` | No | `data/pickem.db` | Path to the SQLite file. |
-| `DISABLE_CRON` | No | `false` | Set `true` to disable the automatic 15-minute score sync. |
+| `DISABLE_CRON` | No | `false` | Set `true` to disable the automatic score sync. |
 | `VAPID_PUBLIC_KEY` | No | — | Public VAPID key for slate push notifications. Blank = feature off. |
 | `VAPID_PRIVATE_KEY` | No | — | Private VAPID key (keep secret). Blank = feature off. |
 | `VAPID_SUBJECT` | No | `mailto:admin@example.com` | Contact URI (`mailto:` or `https:`) sent to push services. |
@@ -269,7 +270,7 @@ You can revisit a week anytime to add more games — already-saved games aren't 
 ## Project layout
 
 ```
-server.js              Entry point — wires up routes + the 15-minute cron sync
+server.js              Entry point — wires up routes + the cron score sync
 db/schema.sql           Table definitions (new tables only — see Migrations above)
 db/db.js                SQLite connection + migration runner
 routes/                 auth, games, picks, props, leaderboard, admin, push API endpoints
