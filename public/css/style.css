@@ -337,6 +337,23 @@ a { color: var(--accent-text); }
   50% { opacity: 0.3; }
 }
 
+/* Picks page: swipe left/right to switch league. pan-y leaves vertical
+   scrolling to the browser and hands sideways drags to the swipe code. */
+#swipeArea { touch-action: pan-y; }
+/* Where a swipe is heading: slides in from that side, green once letting
+   go would switch. Positioned and faded by the swipe code. */
+.swipe-hint {
+  position: fixed; top: 50%; z-index: 60;
+  padding: 9px 16px; border-radius: 999px;
+  background: var(--surface2); border: 1px solid var(--line2); color: var(--text);
+  font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; letter-spacing: 0.04em;
+  box-shadow: var(--shadow);
+  pointer-events: none; opacity: 0;
+}
+.swipe-hint.right { right: 12px; }
+.swipe-hint.left { left: 12px; }
+.swipe-hint.ready { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
 /* --- Game & spread pick cards ---
    Both teams stack in one box, one full-width row each. The marker at the
    end of the row you picked shows where the pick stands: open padlock =

@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-11-29d">
+<link rel="stylesheet" href="/css/style.css?v=2026-11-30b">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -49,9 +49,12 @@
           <button id="weekUp" aria-label="Next week">›</button>
         </div>
       </div>
-      <div id="picksMsg"></div>
-      <div id="propsList"></div>
-      <div id="gamesList"></div>
+      <!-- Swipe left/right here to switch league (see the swipe code). -->
+      <div id="swipeArea">
+        <div id="picksMsg"></div>
+        <div id="propsList"></div>
+        <div id="gamesList"></div>
+      </div>
     </div>
 
     <!-- LEADERBOARD VIEW -->
@@ -209,18 +212,152 @@
       else updateLockBar();
     }
 
-    // League tabs (picks view)
-    document.querySelectorAll('#picksView .league-tab').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('#picksView .league-tab').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        weekByLeague[league] = week; // remember where this league was left
-        league = btn.dataset.league;
-        year = yearByLeague[league];
-        week = weekByLeague[league]; // and jump to the other league's week
-        loadGames();
+    // League tabs (picks view). Switching league, by tab or by swipe,
+    // remembers the week each league was left on, and how far down its list
+    // the player had scrolled; coming back returns there. A league not
+    // visited yet starts at the top of its list. Returns a promise that
+    // settles once the new league is drawn, so the swipe can wait for it
+    // before sliding it in.
+    const LEAGUES = ['NFL', 'NCAAF', 'NCAAB'];
+    const scrollMemory = new Map(); // "NFL:12" -> window.scrollY
+    function selectLeague(next) {
+      scrollMemory.set(`${league}:${week}`, window.scrollY);
+      document.querySelectorAll('#picksView .league-tab').forEach((b) => b.classList.toggle('active', b.dataset.league === next));
+      weekByLeague[league] = week; // remember where this league was left
+      league = next;
+      year = yearByLeague[league];
+      week = weekByLeague[league]; // and jump to the other league's week
+      const saved = scrollMemory.get(`${league}:${week}`);
+      return loadGames().then(() => {
+        if (saved !== undefined) {
+          window.scrollTo(0, saved);
+          return;
+        }
+        const top = document.querySelector('#picksView .tabbar').getBoundingClientRect().top + window.scrollY - 70;
+        if (window.scrollY > top) window.scrollTo(0, Math.max(0, top));
       });
+    }
+    document.querySelectorAll('#picksView .league-tab').forEach((btn) => {
+      btn.addEventListener('click', () => { if (btn.dataset.league !== league) selectLeague(btn.dataset.league); });
     });
+
+    // --- Swipe left/right to switch league ---
+    // The games follow the finger sideways once the gesture is clearly
+    // horizontal (vertical drags are left to the page to scroll). Letting go
+    // past ~a quarter of the width, or with a quick flick, slides this league
+    // off and the next one in from the side being swiped toward; otherwise it
+    // springs back. Past the first/last league it only stretches a little.
+    // Touches starting at the screen's edge are left alone (iPhone's
+    // swipe-back), and the tap that ends a swipe never picks a team.
+    (function leagueSwipe() {
+      const area = document.getElementById('swipeArea');
+      const EDGE = 18; // px from the screen edge left to the phone
+      const LOCK = 10; // px of movement before deciding the direction
+      const SLIDE = 'transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.28s ease';
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+      let g = null; // the gesture in progress
+      let busy = false; // a league switch is animating
+
+      // The pill that shows where a swipe is heading ("NCAAF ›" on the
+      // right, "‹ NFL" on the left). It slides in as the drag grows and turns
+      // green once letting go would switch.
+      const hint = document.createElement('div');
+      hint.className = 'swipe-hint';
+      hint.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(hint);
+      const showHint = (dx) => {
+        const dir = dx < 0 ? 1 : -1;
+        const next = neighbour(dir);
+        if (!next || dx === 0) { hideHint(); return; }
+        const p = Math.min(1, Math.abs(dx) / (area.offsetWidth * 0.25));
+        hint.textContent = dir > 0 ? `${next} ›` : `‹ ${next}`;
+        hint.classList.toggle('right', dir > 0);
+        hint.classList.toggle('left', dir < 0);
+        hint.classList.toggle('ready', p >= 1);
+        hint.style.transition = 'background 0.15s, color 0.15s, border-color 0.15s';
+        hint.style.opacity = String(Math.min(1, p * 1.6));
+        hint.style.transform = `translate(${(1 - p) * (dir > 0 ? 36 : -36)}px, -50%)`;
+      };
+      const hideHint = () => {
+        hint.style.transition = 'opacity 0.2s ease';
+        hint.style.opacity = '0';
+      };
+
+      const set = (x, transition = 'none') => {
+        area.style.transition = transition;
+        area.style.transform = x ? `translateX(${x}px)` : '';
+        area.style.opacity = x ? String(Math.max(0.35, 1 - Math.abs(x) / (area.offsetWidth * 1.4))) : '';
+      };
+      const after = (ms) => new Promise((r) => setTimeout(r, ms));
+      const neighbour = (dir) => LEAGUES[LEAGUES.indexOf(league) + dir] || null; // dir +1 = next (swipe left)
+
+      area.addEventListener('pointerdown', (e) => {
+        if (busy || e.pointerType === 'mouse' || !e.isPrimary) return;
+        if (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE) return;
+        g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, dx: 0, mode: null };
+      });
+
+      area.addEventListener('pointermove', (e) => {
+        if (!g || e.pointerId !== g.id) return;
+        const dx = e.clientX - g.x0;
+        const dy = e.clientY - g.y0;
+        if (!g.mode) {
+          if (Math.abs(dx) < LOCK && Math.abs(dy) < LOCK) return;
+          if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+            g.mode = 'swipe';
+            area.setPointerCapture(e.pointerId);
+          } else {
+            g = null; // a scroll: leave it to the page
+            return;
+          }
+        }
+        // Rubber band where there's no league to go to.
+        g.dx = neighbour(dx < 0 ? 1 : -1) ? dx : dx * 0.3;
+        g.lastX = e.clientX;
+        g.lastT = e.timeStamp;
+        set(g.dx);
+        showHint(dx);
+      });
+
+      const end = async (e) => {
+        if (!g || e.pointerId !== g.id) return;
+        const { mode, dx, t0 } = g;
+        g = null;
+        if (mode !== 'swipe') return;
+        hideHint();
+        // Whatever the finger lifts on mustn't count as a tap.
+        const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+        window.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 400);
+
+        const dir = dx < 0 ? 1 : -1;
+        const next = neighbour(dir);
+        const width = area.offsetWidth;
+        const fast = Math.abs(dx) / Math.max(1, e.timeStamp - t0) > 0.45 && Math.abs(dx) > 40;
+        if (!next || e.type === 'pointercancel' || (Math.abs(dx) < width * 0.25 && !fast)) {
+          set(0, SLIDE); // spring back
+          return;
+        }
+        busy = true;
+        if (reduce.matches) {
+          set(0);
+          await selectLeague(next);
+          busy = false;
+          return;
+        }
+        set(-dir * width, SLIDE); // slide this league off
+        await after(200);
+        const loading = selectLeague(next); // also scrolls to where that league was left
+        set(dir * width * 0.6); // the new league waits just off the other side
+        await Promise.race([loading, after(700)]); // slide in once loaded (or after 0.7s regardless)
+        requestAnimationFrame(() => {
+          set(0, SLIDE);
+          setTimeout(() => { area.style.transition = ''; busy = false; }, 300);
+        });
+      };
+      area.addEventListener('pointerup', end);
+      area.addEventListener('pointercancel', end);
+    })();
 
     document.getElementById('weekUp').addEventListener('click', () => { week++; loadGames(); });
     document.getElementById('weekDown').addEventListener('click', () => { if (week > 1) { week--; loadGames(); } });
