@@ -2,16 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Pick'em Challenge</title>
 <meta name="theme-color" content="#12171c">
 <!-- theme.js sets data-theme on <html> before first paint; the inline style
-     then paints the right background immediately, before style.css (which
-     chains to a remote Google Fonts @import) finishes loading — otherwise
-     every navigation between pages flashes white while that chain resolves. -->
-<script src="/js/theme.js"></script>
+     then paints the right background immediately, before style.css and the
+     Google Fonts stylesheet finish loading — otherwise every navigation
+     between pages flashes white while they load. -->
+<script src="/js/theme.js?v=2026-11-28"></script>
+<script src="/js/no-zoom.js?v=2026-11-28"></script>
 <style>html{background:#0a0d10}html[data-theme=light]{background:#eef1f4}</style>
-<link rel="stylesheet" href="/css/style.css?v=2026-11-27e">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
+<link rel="stylesheet" href="/css/style.css?v=2026-11-28g">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -65,9 +69,10 @@
 
   </div>
 
-  <!-- iOS "Add to Home Screen" install banner. Hidden by default; shown via
-       JS only for iPhone/iPad Safari visitors who haven't installed the app
-       and haven't dismissed the banner recently (see installPrompt.js). -->
+  <!-- iOS "Add to Home Screen" install banner. Hidden by default. Meant to
+       be shown by a script for iPhone/iPad Safari visitors who haven't
+       installed the app, but that script was never written, so it stays
+       hidden for now. -->
   <div id="ios-install-banner" class="ios-install-banner" style="display:none">
     <button id="iosInstallClose" class="ios-install-close" aria-label="Dismiss">&times;</button>
     <p class="ios-install-text">
@@ -90,7 +95,6 @@
   </div>
 
   <script src="/js/api.js?v=2026-11-27"></script>
-  <script src="/js/installPrompt.js"></script>
   <script>
     let league = 'NFL';
     // Each league has its own season year: basketball's 2026 season runs
@@ -124,11 +128,15 @@
     const picksMsg = document.getElementById('picksMsg');
 
     async function init() {
+      // The login check and the current-week lookup don't depend on each
+      // other, so they go out together (a signed-out visitor is sent to the
+      // login page either way).
+      const weeksReady = resolveCurrentWeeks();
       const user = await requireLogin();
       if (!user) return;
       me = user;
       if (user.is_admin) document.getElementById('tabAdmin').style.display = '';
-      await resolveCurrentWeeks();
+      await weeksReady;
       loadGames();
       if (initialTab === 'board') loadBoard();
     }
@@ -222,11 +230,15 @@
     // list in kickoff order (#gamesList), each card tagged Straight or Spread.
     //
     // silent=true is used by the live-score poller below — it refreshes the
-    // lists in place without flashing the "Loading…" placeholder, and skips
-    // rebuilding a list whose data hasn't changed, so an open "Show picks"
-    // panel doesn't snap shut every 30s while the player is reading it.
+    // lists in place without flashing the "Loading…" placeholder, and only
+    // redraws the cards whose data changed (see cardFor), so a panel the
+    // player has open doesn't snap shut every 30s.
     let loadSeq = 0;
     let gamesListSig = null;
+    // The card on screen for each game/spread/prop ("g:<id>" / "p:<id>"),
+    // with the data it was drawn from. A refresh reuses a card whose data
+    // hasn't changed, so whatever the player has open on it stays open.
+    let cardCache = new Map(); // key -> { sig, el }
     async function loadGames(silent = false) {
       const seq = ++loadSeq;
       weekLabel.innerHTML = weekLabelHtml(league, year, week);
@@ -236,6 +248,7 @@
         picksMsg.innerHTML = '';
         gamesListSig = null;
         propsListSig = null;
+        cardCache = new Map();
       }
       const qs = `league=${league}&week=${week}&year=${year}`;
       try {
@@ -263,8 +276,8 @@
       if (sig === gamesListSig) return;
       gamesListSig = sig;
       const items = [
-        ...games.map((g) => ({ at: g.start_time, kind: 0, id: g.id, render: () => renderGame(g) })),
-        ...spreads.map((p) => ({ at: p.game.start_time, kind: 1, id: p.id, render: () => renderSpreadProp(p) })),
+        ...games.map((g) => ({ at: g.start_time, kind: 0, id: g.id, render: () => cardFor(`g:${g.id}`, g, renderGame) })),
+        ...spreads.map((p) => ({ at: p.game.start_time, kind: 1, id: p.id, render: () => cardFor(`p:${p.id}`, p, renderSpreadProp) })),
       ];
       if (items.length === 0) {
         gamesList.innerHTML = `<div class="empty">No games selected yet for ${league} ${weekText(league, year, week)}.<br>Check back once the admin sets the slate.</div>`;
@@ -278,8 +291,36 @@
       label.textContent = `Games · ${items.length}`;
       frag.appendChild(label);
       items.forEach((it) => frag.appendChild(it.render()));
-      gamesList.innerHTML = '';
-      gamesList.appendChild(frag);
+      gamesList.replaceChildren(frag);
+    }
+
+    // The card for one game/spread/prop: the one already on screen if its
+    // data is unchanged, otherwise a fresh one. When a card has to be
+    // redrawn (a live score changed, say) and its picks panel was open,
+    // the new card opens it again; open matchup panels come back by
+    // themselves (see attachMatchup).
+    function cardFor(key, data, render) {
+      const sig = JSON.stringify(data);
+      const hit = cardCache.get(key);
+      if (hit && hit.sig === sig) return hit.el;
+      const el = render(data);
+      if (hit) {
+        for (const k of ['returnPicks', 'returnMatchup']) if (hit.el.dataset[k] !== undefined) el.dataset[k] = hit.el.dataset[k];
+        reopenPicksPanel(hit.el, el);
+      }
+      cardCache.set(key, { sig, el });
+      return el;
+    }
+
+    function reopenPicksPanel(oldEl, newEl) {
+      const was = oldEl.querySelector('.picks-reveal');
+      if (was && drawerOpen(was) && newEl._reopenPicks) newEl._reopenPicks(was.innerHTML);
+    }
+
+    // After a card is swapped in place (a pick was just made), remember the
+    // new card so the next refresh doesn't redraw it again.
+    function rememberCard(key, data, el) {
+      cardCache.set(key, { sig: JSON.stringify(data), el });
     }
 
     // Poll for live score/quarter updates while the picks tab is visible.
@@ -337,7 +378,7 @@
           api.post('/api/picks/lock', { league, week, year }),
           api.post('/api/props/lock', { league, week, year }),
         ]);
-        await loadGames(); // refresh so buttons reflect the newly-locked state (this also reloads props)
+        await loadGames(true); // redraws just the cards that changed to locked (this also reloads props)
       } catch (err) {
         picksMsg.innerHTML = `<div class="error-msg">${err.message}</div>`;
       } finally {
@@ -360,10 +401,9 @@
         label.className = 'section-label';
         label.textContent = others.length === 1 ? 'Prop' : `Props · ${others.length}`;
         frag.appendChild(label);
-        others.forEach((p) => frag.appendChild(renderProp(p)));
+        others.forEach((p) => frag.appendChild(cardFor(`p:${p.id}`, p, renderProp)));
       }
-      propsList.innerHTML = '';
-      propsList.appendChild(frag);
+      propsList.replaceChildren(frag);
     }
 
     // "+3.5" / "-3.5" for one side of a spread pick, from the home line.
@@ -446,8 +486,8 @@
         <div class="bug">${rows}</div>
         ${situation}
         <div class="card-panels">
-          <div class="picks-reveal" style="display:none"></div>
-          ${matchup ? '<div class="matchup-panel" style="display:none"></div>' : ''}
+          <div class="drawer" inert><div class="drawer-inner"><div class="picks-reveal"></div>${DRAWER_CLOSE}</div></div>
+          ${matchup ? `<div class="drawer" inert><div class="drawer-inner"><div class="matchup-panel"></div>${DRAWER_CLOSE}</div></div>` : ''}
         </div>`;
     }
 
@@ -474,38 +514,153 @@
       const btn = card.querySelector('.reveal-btn');
       const panel = card.querySelector('.picks-reveal');
       let loaded = false;
-      btn.addEventListener('click', async () => {
-        const open = panel.style.display === 'none';
-        panel.style.display = open ? '' : 'none';
+      // fromTap: opened by the player, so it slides open and scrolls into
+      // view. A reopen after a refresh is instant, starting from what the
+      // old card showed (keepHtml) instead of "Loading…".
+      const toggle = async ({ fromTap = true, keepHtml = null } = {}) => {
+        const open = !drawerOpen(panel);
         btn.setAttribute('aria-expanded', String(open));
+        if (keepHtml !== null) panel.innerHTML = keepHtml;
+        setDrawer(panel, open, { instant: !fromTap, card: fromTap ? card : null });
         if (!open || loaded) return;
         const note = myEditedAt !== undefined
           ? `<div class="pick-row picks-edited-note"><span>An admin changed your pick</span>${adminEditedBadgeHtml(myEditedAt, true)}</div>`
           : '';
-        panel.innerHTML = '<div class="empty" style="padding:10px">Loading…</div>';
+        if (keepHtml === null) fillPanel(panel, '<div class="empty" style="padding:10px">Loading…</div>');
+        const opts = { reveal: fromTap };
         try {
           const { picks } = await api.get(url);
           loaded = true;
           if (picks.length === 0) {
-            panel.innerHTML = `${note}<div class="empty" style="padding:10px">${emptyText}</div>`;
+            fillPanel(panel, `${note}<div class="empty" style="padding:10px">${emptyText}</div>`, opts);
             return;
           }
-          panel.innerHTML = note;
-          picks.forEach((row) => {
-            const el = document.createElement('div');
-            el.className = 'pick-row';
-            if (row.is_correct === 1) el.classList.add('pick-correct');
-            if (row.is_correct === 0) el.classList.add('pick-incorrect');
-            const adminMark = row.admin_overridden ? adminEditedBadgeHtml(row.admin_edited_at, true) + ' ' : '';
-            el.innerHTML = `<span class="pick-row-who">${avatarHtml(row, 26)}<span>${escapeHtml(row.username)}</span></span><span class="pick-row-team">${adminMark}${escapeHtml(labelFor(row))}</span>`;
-            panel.appendChild(el);
-          });
+          fillPanel(panel, (el) => {
+            el.innerHTML = note;
+            picks.forEach((row) => {
+              const r = document.createElement('div');
+              r.className = 'pick-row';
+              if (row.is_correct === 1) r.classList.add('pick-correct');
+              if (row.is_correct === 0) r.classList.add('pick-incorrect');
+              const adminMark = row.admin_overridden ? adminEditedBadgeHtml(row.admin_edited_at, true) + ' ' : '';
+              r.innerHTML = `<span class="pick-row-who">${avatarHtml(row, 26)}<span>${escapeHtml(row.username)}</span></span><span class="pick-row-team">${adminMark}${escapeHtml(labelFor(row))}</span>`;
+              el.appendChild(r);
+            });
+          }, opts);
         } catch (err) {
-          panel.innerHTML = note + (err.status === 403
+          fillPanel(panel, note + (err.status === 403
             ? `<div class="empty" style="padding:10px">${escapeHtml(err.message)}</div>`
-            : `<div class="error-msg">${escapeHtml(err.message)}</div>`);
+            : `<div class="error-msg">${escapeHtml(err.message)}</div>`), opts);
         }
-      });
+      };
+      btn.addEventListener('click', () => toggle());
+      card._reopenPicks = (keepHtml) => toggle({ fromTap: false, keepHtml });
+      onDrawerClose(panel, () => { if (drawerOpen(panel)) toggle(); scrollBack(card, panel); });
+    }
+
+    // --- Panels slide open and shut ---
+    // The picks and matchup panels each sit in a .drawer. Opening one eases
+    // its height open (CSS grid rows 0fr -> 1fr) and, when a tap opened it,
+    // scrolls just enough to show the whole panel below the header and above
+    // the lock-in bar. Content that arrives later (the list replacing
+    // "Loading…") eases to its new height. Phones set to reduce motion get
+    // no animation.
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+    const GROW_MS = 300; // new content easing to its height (the slide itself is in style.css)
+
+    // The little bar under an open panel, with a slight upward point: tap it
+    // to close the panel.
+    const DRAWER_CLOSE = '<button type="button" class="drawer-close" aria-label="Close">'
+      + '<svg width="34" height="9" viewBox="0 0 34 9" aria-hidden="true"><path d="M2.5 7 L17 2.5 L31.5 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      + '</button>';
+    function onDrawerClose(panel, close) {
+      panel.parentElement.querySelector('.drawer-close').addEventListener('click', close);
+    }
+
+    // Where the page was when a tap opened this panel, kept on the card so the
+    // close bar can scroll back there (and carried over when the card is
+    // redrawn — see cardFor).
+    const returnKey = (panel) => (panel.classList.contains('matchup-panel') ? 'returnMatchup' : 'returnPicks');
+    function scrollBack(card, panel) {
+      const key = returnKey(panel);
+      const y = card.dataset[key];
+      delete card.dataset[key];
+      if (y !== undefined) window.scrollTo({ top: Number(y), behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+    }
+
+    function drawerOpen(panel) {
+      return panel.closest('.drawer').classList.contains('open');
+    }
+
+    // 'settled' marks a drawer that has finished opening: only then may its
+    // contents (the Admin-edited time popup) spill outside it.
+    function setDrawer(panel, open, { instant = false, card = null } = {}) {
+      const d = panel.closest('.drawer');
+      d.classList.remove('settled');
+      d.inert = !open;
+      if (instant || reduceMotion.matches) {
+        d.classList.add('instant');
+        d.classList.toggle('open', open);
+        if (open) d.classList.add('settled');
+        void d.offsetHeight; // take effect without a transition
+        d.classList.remove('instant');
+        if (open && card) revealPanel(card, panel);
+        return;
+      }
+      d.classList.toggle('open', open);
+      if (!open) return;
+      if (card) card.dataset[returnKey(panel)] = String(window.scrollY);
+      let finished = false;
+      const done = (e) => {
+        if (finished || (e && (e.target !== d || e.propertyName !== 'grid-template-rows'))) return;
+        finished = true;
+        d.removeEventListener('transitionend', done);
+        if (!d.classList.contains('open')) return;
+        d.classList.add('settled');
+        if (card) revealPanel(card, panel);
+      };
+      d.addEventListener('transitionend', done);
+      setTimeout(done, 520); // in case the browser doesn't animate grid rows
+    }
+
+    // Replaces a panel's contents (an HTML string, or a function that fills
+    // it). If the drawer is fully open its height eases to the new size; with
+    // reveal, the page then scrolls to keep it on screen.
+    function fillPanel(panel, content, { reveal = false } = {}) {
+      const d = panel.closest('.drawer');
+      const inner = panel.parentElement;
+      const settled = d.classList.contains('settled');
+      const animate = settled && panel.isConnected && !reduceMotion.matches;
+      const before = animate ? inner.getBoundingClientRect().height : 0;
+      if (typeof content === 'function') content(panel); else panel.innerHTML = content;
+      if (animate) {
+        const after = inner.getBoundingClientRect().height;
+        if (Math.abs(after - before) > 1) {
+          d.classList.remove('settled'); // clip while it grows
+          inner.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: GROW_MS, easing: EASE })
+            .finished.then(() => { if (d.classList.contains('open')) d.classList.add('settled'); }, () => {});
+        }
+      }
+      // Still opening? setDrawer scrolls once it's open, with this content.
+      if (reveal && settled) setTimeout(() => revealPanel(panel.closest('.game'), panel), animate ? GROW_MS + 10 : 0);
+    }
+
+    // Scrolls just enough that the open panel, close bar included, sits
+    // above the lock-in bar (or the bottom of the screen). A panel taller
+    // than the space lines its top up just under the header instead.
+    function revealPanel(card, panel) {
+      if (!card || !card.isConnected) return;
+      const header = document.querySelector('.scorebar');
+      const bar = document.getElementById('lockPicksBar');
+      const top = (header ? header.getBoundingClientRect().bottom : 0) + 8;
+      const screenBottom = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      const bottom = (bar && bar.style.display !== 'none' ? bar.getBoundingClientRect().top : screenBottom) - 12;
+      const rect = panel.closest('.drawer').getBoundingClientRect();
+      const overflow = rect.bottom - bottom;
+      if (overflow <= 0) return;
+      const by = Math.min(overflow, rect.top - top);
+      if (by > 0) window.scrollBy({ top: by, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
     }
 
     // A team row's fields from a games row (scores only once it's started).
@@ -618,32 +773,37 @@
     function attachMatchup(card, g, key) {
       const matchupBtn = card.querySelector('.matchup-btn');
       const matchupPanel = card.querySelector('.matchup-panel');
-      const setMatchupOpen = (open) => {
-        matchupPanel.style.display = open ? '' : 'none';
+      // fromTap: slide open and scroll into view; otherwise (put back after
+      // a refresh) appear as it was.
+      const setMatchupOpen = (open, fromTap = false) => {
+        setDrawer(matchupPanel, open, { instant: !fromTap, card: fromTap ? card : null });
         matchupBtn.setAttribute('aria-expanded', String(open));
         if (open) openMatchups.add(key); else openMatchups.delete(key);
       };
-      const fillMatchup = async () => {
+      const fillMatchup = async (fromTap = false) => {
+        const opts = { reveal: fromTap };
         const hit = matchupCache.get(g.id);
         if (hit && Date.now() - hit.at < MATCHUP_CACHE_MS) {
-          matchupPanel.innerHTML = matchupHtml(g, hit.data);
+          fillPanel(matchupPanel, matchupHtml(g, hit.data), opts);
           return;
         }
-        if (!hit) matchupPanel.innerHTML = '<div class="empty" style="padding:10px">Loading…</div>';
+        if (hit) fillPanel(matchupPanel, matchupHtml(g, hit.data)); // show the stale copy meanwhile
+        else fillPanel(matchupPanel, '<div class="empty" style="padding:10px">Loading…</div>');
         try {
           const data = await api.get(`/api/games/${g.id}/matchup`);
           matchupCache.set(g.id, { at: Date.now(), data });
-          matchupPanel.innerHTML = matchupHtml(g, data);
+          fillPanel(matchupPanel, matchupHtml(g, data), opts);
         } catch (err) {
           // A stale copy beats an error; only show the error with nothing to fall back on.
-          if (!hit) matchupPanel.innerHTML = `<div class="error-msg">${escapeHtml(err.message)}</div>`;
+          if (!hit) fillPanel(matchupPanel, `<div class="error-msg">${escapeHtml(err.message)}</div>`, opts);
         }
       };
       matchupBtn.addEventListener('click', () => {
-        const open = matchupPanel.style.display === 'none';
-        setMatchupOpen(open);
-        if (open) fillMatchup();
+        const open = !drawerOpen(matchupPanel);
+        setMatchupOpen(open, true);
+        if (open) fillMatchup(true);
       });
+      onDrawerClose(matchupPanel, () => { setMatchupOpen(false, true); scrollBack(card, matchupPanel); });
       if (openMatchups.has(key)) {
         setMatchupOpen(true);
         fillMatchup();
@@ -707,15 +867,30 @@
       return `<div class="mu-cols">${col('away', data.away)}${col('home', data.home)}</div>${noLine}`;
     }
 
+    // A second tap on the same card right after the first (a quick double
+    // tap — phones no longer zoom on those, so it reaches the card) would
+    // undo the pick it just made, so taps within DOUBLE_TAP_MS of the last
+    // one on that card are ignored.
+    const DOUBLE_TAP_MS = 350;
+    const lastTapAt = new Map(); // card key -> time of the last pick change
+    function tooSoon(key) {
+      const now = Date.now();
+      if (now - (lastTapAt.get(key) || 0) < DOUBLE_TAP_MS) return true;
+      lastTapAt.set(key, now);
+      return false;
+    }
+
     // Tapping a team picks it; tapping your current pick clears it. The card
     // redraws straight away (open padlock on the new pick) and rolls back if
     // the save fails. `g` is the game's entry in currentGames.
     async function makePick(g, pick, card) {
+      if (tooSoon(`g:${g.id}`)) return;
       const prev = { my_pick: g.my_pick, my_pick_locked: g.my_pick_locked, my_pick_admin_overridden: g.my_pick_admin_overridden };
       const deselect = g.my_pick === pick;
       Object.assign(g, { my_pick: deselect ? null : pick, my_pick_locked: false, my_pick_admin_overridden: false });
       const fresh = renderGame(g);
       card.replaceWith(fresh);
+      rememberCard(`g:${g.id}`, g, fresh);
       updateLockBar();
       picksMsg.innerHTML = '';
       try {
@@ -723,7 +898,9 @@
         else await api.post('/api/picks', { game_id: g.id, pick });
       } catch (err) {
         Object.assign(g, prev);
-        fresh.replaceWith(renderGame(g));
+        const back = renderGame(g);
+        fresh.replaceWith(back);
+        rememberCard(`g:${g.id}`, g, back);
         updateLockBar();
         picksMsg.innerHTML = `<div class="error-msg">${err.message}</div>`;
       }
@@ -731,12 +908,14 @@
 
     // Same for a spread pick or a yes/no prop. `p` is its entry in currentProps.
     async function makePropAnswer(p, answer, card) {
+      if (tooSoon(`p:${p.id}`)) return;
       const render = p.kind === 'spread' && p.game ? renderSpreadProp : renderProp;
       const prev = { my_answer: p.my_answer, my_answer_locked: p.my_answer_locked, my_answer_admin_overridden: p.my_answer_admin_overridden };
       const deselect = p.my_answer === answer;
       Object.assign(p, { my_answer: deselect ? null : answer, my_answer_locked: false, my_answer_admin_overridden: false });
       const fresh = render(p);
       card.replaceWith(fresh);
+      rememberCard(`p:${p.id}`, p, fresh);
       updateLockBar();
       picksMsg.innerHTML = '';
       try {
@@ -744,7 +923,9 @@
         else await api.post('/api/props/pick', { prop_id: p.id, answer });
       } catch (err) {
         Object.assign(p, prev);
-        fresh.replaceWith(render(p));
+        const back = render(p);
+        fresh.replaceWith(back);
+        rememberCard(`p:${p.id}`, p, back);
         updateLockBar();
         picksMsg.innerHTML = `<div class="error-msg">${err.message}</div>`;
       }

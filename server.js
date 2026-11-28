@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const cookieParser = require('cookie-parser');
+const compression = require('compression');
 const path = require('path');
 const cron = require('node-cron');
 
@@ -18,9 +19,26 @@ const { syncAndGrade, footballIsLive } = require('./services/grading');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Gzip pages, scripts, styles and API JSON — a fraction of the bytes over a
+// phone connection.
+app.use(compression());
 app.use(express.json());
 app.use(cookieParser());
-app.use(express.static(path.join(__dirname, 'public')));
+
+// Static files. Anything requested with a ?v= version (stylesheets and
+// scripts — bump the version when the file changes) is cached for a year,
+// so moving between pages doesn't re-check them. Icons are cached for a
+// week. Pages, and anything without a version, are checked every time so a
+// deploy shows up straight away.
+app.use(express.static(path.join(__dirname, 'public'), {
+  cacheControl: false,
+  setHeaders: (res, filePath) => {
+    const versioned = res.req && res.req.query && res.req.query.v;
+    if (versioned) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    else if (filePath.includes(`${path.sep}icons${path.sep}`)) res.set('Cache-Control', 'public, max-age=604800');
+    else res.set('Cache-Control', 'no-cache');
+  },
+}));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/games', gamesRoutes);

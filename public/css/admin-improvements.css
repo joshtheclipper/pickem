@@ -67,7 +67,7 @@
   font-size: 0.92rem;
   cursor: pointer;
 }
-.manage-pick-btn:hover:not(:disabled) { border-color: var(--gold); }
+@media (hover: hover) { .manage-pick-btn:hover:not(:disabled) { border-color: var(--gold); } }
 .manage-pick-btn:disabled { cursor: default; opacity: 0.6; }
 .manage-pick-btn.picked {
   background: var(--gold);
@@ -124,7 +124,7 @@
   line-height: 1;
   cursor: pointer;
 }
-.pts-stepper button:hover { color: var(--text); background: var(--seg); }
+@media (hover: hover) { .pts-stepper button:hover { color: var(--text); background: var(--seg); } }
 .pts-stepper button:focus-visible { outline: 2px solid var(--accent-border); outline-offset: -2px; }
 .pts-input .pts-stepper input,
 .pts-stepper input {
@@ -196,7 +196,7 @@
   background: var(--surface2); border: 1px solid var(--line2); color: var(--text);
   font-family: var(--font-display); font-weight: 700; font-size: 0.98rem; font-variant-numeric: tabular-nums;
 }
-.spread-ladder button:hover { border-color: var(--dim); }
+@media (hover: hover) { .spread-ladder button:hover { border-color: var(--dim); } }
 .spread-ladder .spread-shift { color: var(--dim); font-size: 1.15rem; }
 .spread-ladder .spread-step.cross { margin-left: 6px; }
 .spread-ladder .spread-step.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent-border); }
@@ -231,7 +231,7 @@
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
   color: var(--text); text-align: left; font: inherit; cursor: pointer;
 }
-.slate-row:hover { border-color: var(--accent-border); }
+@media (hover: hover) { .slate-row:hover { border-color: var(--accent-border); } }
 .slate-row.off { background: transparent; }
 .slate-row.off .admin-game-abbr { color: var(--dim); }
 .slate-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -256,6 +256,9 @@ body.sheet-open { overflow: hidden; }
   border-radius: 20px 20px 0 0;
   padding: 8px 16px calc(18px + env(safe-area-inset-bottom));
   box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5);
+  /* Scrolling to the top of the sheet mustn't drag the page behind it or
+     set off the browser's pull-to-refresh. */
+  overscroll-behavior: contain;
 }
 .sheet[hidden], .sheet-scrim[hidden] { display: none; }
 .sheet-grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line2); margin: 0 auto 12px; }

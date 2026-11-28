@@ -6,30 +6,47 @@ const { fetchCurrentWeek, fetchScoreboard, fetchTeamSchedule, ncaabSeasonYearFor
 const router = express.Router();
 
 // ESPN's "what week is it" answer barely changes within a day, but
-// /current-week is hit on every Picks/Admin page load, so cache it per
-// league for a while rather than calling ESPN each time. A failed fetch is
-// cached too (as null) but only briefly, so a flaky ESPN doesn't get
-// hammered while still recovering within a few minutes.
+// /current-week is on the render path of every Picks/Admin page load, so
+// it's cached per league. Once a league has an answer, page loads get it
+// straight away even when it's old; an old one is refreshed in the
+// background for the next load (stale-while-revalidate). Only the very
+// first lookup after a restart waits on ESPN, and the server warms the
+// cache at startup so normally nobody does. A failed lookup is cached as
+// null, but retried after a few minutes.
 const espnWeekCache = new Map(); // league -> { at, week }
+const espnWeekInFlight = new Map(); // league -> Promise<week>
 const ESPN_WEEK_TTL_OK = 30 * 60 * 1000;
 const ESPN_WEEK_TTL_ERR = 3 * 60 * 1000;
 
+function refreshEspnCurrentWeek(league) {
+  if (espnWeekInFlight.has(league)) return espnWeekInFlight.get(league);
+  const p = (async () => {
+    let week = null;
+    try {
+      const cur = await fetchCurrentWeek(league);
+      week = cur && cur.week ? cur.week : null;
+    } catch (err) {
+      console.error(`current-week: ESPN lookup failed for ${league}:`, err.message);
+    }
+    // A failed refresh keeps the last good answer rather than wiping it.
+    const prev = espnWeekCache.get(league);
+    espnWeekCache.set(league, { at: Date.now(), week: week ?? (prev ? prev.week : null) });
+    return espnWeekCache.get(league).week;
+  })().finally(() => espnWeekInFlight.delete(league));
+  espnWeekInFlight.set(league, p);
+  return p;
+}
+
 async function getEspnCurrentWeek(league) {
   const hit = espnWeekCache.get(league);
-  if (hit) {
-    const ttl = hit.week == null ? ESPN_WEEK_TTL_ERR : ESPN_WEEK_TTL_OK;
-    if (Date.now() - hit.at < ttl) return hit.week;
-  }
-  let week = null;
-  try {
-    const cur = await fetchCurrentWeek(league);
-    week = cur && cur.week ? cur.week : null;
-  } catch (err) {
-    console.error(`current-week: ESPN lookup failed for ${league}:`, err.message);
-  }
-  espnWeekCache.set(league, { at: Date.now(), week });
-  return week;
+  if (!hit) return refreshEspnCurrentWeek(league);
+  const ttl = hit.week == null ? ESPN_WEEK_TTL_ERR : ESPN_WEEK_TTL_OK;
+  if (Date.now() - hit.at >= ttl) refreshEspnCurrentWeek(league); // not awaited
+  return hit.week;
 }
+
+// Warm the cache at startup so the first page load doesn't wait on ESPN.
+for (const league of ['NFL', 'NCAAF', 'NCAAB']) refreshEspnCurrentWeek(league);
 
 // GET /api/games?league=NFL&week=1&year=2026
 // Returns games for the week, plus the current user's pick on each (if any).
