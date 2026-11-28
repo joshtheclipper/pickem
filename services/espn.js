@@ -237,6 +237,18 @@ function normalizeEvent(ev, league, seasonYear, week) {
     else winner = 'tie';
   }
 
+  // Live football situation: who has the ball and the down & distance.
+  // ESPN only fills these while a play is on (and never for basketball),
+  // so anything else, halftime included, leaves them null.
+  const sit = status === 'in_progress' && comp && comp.situation;
+  const possId = sit && sit.possession ? String(sit.possession) : null;
+  const possession = possId && home.team && String(home.team.id) === possId ? 'home'
+    : possId && away.team && String(away.team.id) === possId ? 'away'
+    : null;
+  const down_distance = (sit && sit.downDistanceText) || null;
+  const down_distance_short = (sit && sit.shortDownDistanceText) || null;
+  const red_zone = sit && sit.isRedZone ? 1 : 0;
+
   // AP Top 25 rank, when ESPN includes it. curatedRank.current is 1-25 for
   // ranked teams; anything else (commonly 99) means unranked.
   const homeRankRaw = home.curatedRank && home.curatedRank.current;
@@ -277,6 +289,10 @@ function normalizeEvent(ev, league, seasonYear, week) {
     away_score: away.score !== undefined ? Number(away.score) : null,
     status,
     status_detail,
+    possession,
+    down_distance,
+    down_distance_short,
+    red_zone,
     winner,
     home_rank,
     away_rank,

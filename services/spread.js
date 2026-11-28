@@ -20,6 +20,13 @@ function homeLineFromOdds(oddsSummary, homeAbbr, awayAbbr) {
   return null;
 }
 
+// True when a spread pick's line differs from ESPN's current line for its
+// game (the ALT LINE badge). No ESPN line means nothing to compare against.
+function isAltLine(homeLine, game) {
+  const espn = homeLineFromOdds(game.odds_summary, game.home_team_abbr, game.away_team_abbr);
+  return espn !== null && espn !== homeLine;
+}
+
 // A valid line is a half point (x.5) no bigger than 99.5 either way.
 function isValidLine(n) {
   return typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 100 && Math.abs(n * 2) % 2 === 1;
@@ -37,4 +44,4 @@ function spreadQuestion(game, homeLine) {
   return `${game.away_team_abbr} @ ${game.home_team_abbr} · ${fav} -${Math.abs(homeLine)}`;
 }
 
-module.exports = { homeLineFromOdds, isValidLine, spreadWinner, spreadQuestion };
+module.exports = { homeLineFromOdds, isAltLine, isValidLine, spreadWinner, spreadQuestion };

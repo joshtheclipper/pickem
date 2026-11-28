@@ -17,7 +17,8 @@ account required beyond a place to host it.
   narrows the 400+ Division I games a week by team search, Top 25 and conference.
 - **Point values.** Each game and prop is worth 1 point by default; the admin can set any whole
   number from 1 to 100. Changing a value after grading re-scores the standings immediately.
-- **Auto-grading.** Scores sync from ESPN's public scoreboard feed every 15 minutes and correct
+- **Auto-grading.** Scores sync from ESPN's public scoreboard feed every 2 minutes (every 30 seconds
+  while an NFL or college football game is on, for the live down & distance) and correct
   picks are graded automatically — no manual score entry. A "Sync now" button is also available
   for on-demand refreshes.
 - **Leaderboard.** Ranked by points (then correct picks), overall or filtered to a single league.
@@ -26,8 +27,11 @@ account required beyond a place to host it.
   source for arbitrary questions.
 - **Spread picks.** On the Props tab, an admin can switch to **Spread pick**, choose any upcoming
   game that week (in the slate or not), and post it against a half-point line. The line fills in
-  from ESPN and can be changed; a changed line shows players an **ALT LINE** badge. Spread picks
-  look like game cards, lock at kickoff, and grade themselves from the final score.
+  from ESPN and can be changed. Players see an **ALT LINE** badge whenever the pick's line differs
+  from ESPN's current line, re-checked as ESPN's line moves until kickoff. One spread pick per game.
+  Spread picks look like game cards (tagged **Spread**, regular games **Straight**), sit in the
+  games list in kickoff order below the prop questions, lock at kickoff, and grade themselves from
+  the final score.
 - **AP Top 25 badges & betting lines.** When ESPN reports a team as ranked or provides a spread /
   over-under, it's shown next to the matchup for context. Grading is always straight-up by winner,
   never against the spread.
@@ -96,7 +100,7 @@ All configuration is via environment variables (see `.env.example`):
 | `JWT_SECRET` | Yes | — | Signs login session tokens. Use a long random string. |
 | `PORT` | No | `3000` | Port the server listens on. |
 | `DB_PATH` | No | `data/pickem.db` | Path to the SQLite file. |
-| `DISABLE_CRON` | No | `false` | Set `true` to disable the automatic 15-minute score sync. |
+| `DISABLE_CRON` | No | `false` | Set `true` to disable the automatic score sync. |
 | `VAPID_PUBLIC_KEY` | No | — | Public VAPID key for slate push notifications. Blank = feature off. |
 | `VAPID_PRIVATE_KEY` | No | — | Private VAPID key (keep secret). Blank = feature off. |
 | `VAPID_SUBJECT` | No | `mailto:admin@example.com` | Contact URI (`mailto:` or `https:`) sent to push services. |
@@ -257,7 +261,7 @@ You can revisit a week anytime to add more games — already-saved games aren't 
   arbitrary yes/no questions.
 - **Spreads/AP rankings** are shown for context only on regular game picks, which are always
   graded straight-up by winner. Only spread picks are graded against a line, and that line is
-  fixed when the pick is posted.
+  fixed when the pick is posted (ESPN line moves only change the ALT LINE badge).
 - **PINs** are hashed with bcrypt before storage, never stored in plain text. That said, this is a
   friend-group app, not a bank — keep PINs simple, but don't reuse a sensitive password as one.
 - **Data** lives in a single SQLite file at `data/pickem.db` (or wherever `DB_PATH` points). Back
@@ -266,7 +270,7 @@ You can revisit a week anytime to add more games — already-saved games aren't 
 ## Project layout
 
 ```
-server.js              Entry point — wires up routes + the 15-minute cron sync
+server.js              Entry point — wires up routes + the cron score sync
 db/schema.sql           Table definitions (new tables only — see Migrations above)
 db/db.js                SQLite connection + migration runner
 routes/                 auth, games, picks, props, leaderboard, admin, push API endpoints
