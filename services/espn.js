@@ -1,6 +1,10 @@
 // Pulls schedule/score data from ESPN's public (unauthenticated) scoreboard API.
 // This is the same JSON feed the espn.com site uses and requires no API key.
 
+// Overridable so a host whose IP ESPN blocks can route through a relay.
+// Trailing slashes are trimmed so either form works in the env var.
+const ESPN_API_BASE = (process.env.ESPN_API_BASE || 'https://site.api.espn.com').replace(/\/+$/, '');
+
 const LEAGUE_PATHS = {
   NFL: 'football/nfl',
   NCAAF: 'football/college-football',
@@ -73,7 +77,7 @@ async function fetchNcaabWeek(week, year) {
     ncaabWeekDates(year, week).map((date) => {
       const params = new URLSearchParams({ dates: date, groups: '50', limit: '500' });
       return fetchJson(
-        `https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?${params.toString()}`,
+        `${ESPN_API_BASE}/apis/site/v2/sports/${path}/scoreboard?${params.toString()}`,
         `NCAAB ${date}`
       );
     })
@@ -98,7 +102,7 @@ async function fetchNcaabWeek(week, year) {
  */
 async function fetchNcaabConferences() {
   const data = await fetchJson(
-    `https://site.api.espn.com/apis/site/v2/sports/${LEAGUE_PATHS.NCAAB}/scoreboard/conferences?groups=50`,
+    `${ESPN_API_BASE}/apis/site/v2/sports/${LEAGUE_PATHS.NCAAB}/scoreboard/conferences?groups=50`,
     'NCAAB conferences'
   );
   return (data.conferences || [])
@@ -128,7 +132,7 @@ async function fetchScoreboard(league, week, year, seasontype = 2) {
   // pull in hundreds of small-school games.
   if (league === 'NCAAF') params.set('groups', '80');
 
-  const url = `https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?${params.toString()}`;
+  const url = `${ESPN_API_BASE}/apis/site/v2/sports/${path}/scoreboard?${params.toString()}`;
 
   const res = await fetch(url);
   if (!res.ok) {
@@ -161,7 +165,7 @@ async function fetchCurrentWeek(league) {
   const params = new URLSearchParams();
   if (league === 'NCAAF') params.set('groups', '80');
   const qs = params.toString();
-  const url = `https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard${qs ? `?${qs}` : ''}`;
+  const url = `${ESPN_API_BASE}/apis/site/v2/sports/${path}/scoreboard${qs ? `?${qs}` : ''}`;
 
   const res = await fetch(url);
   if (!res.ok) {
@@ -437,7 +441,7 @@ async function fetchTeamSchedule(league, teamId, year) {
   // ESPN labels a basketball season by the year it ends; we use the year it starts.
   const espnSeason = league === 'NCAAB' ? Number(year) + 1 : year;
   const params = new URLSearchParams({ season: String(espnSeason), seasontype: '2' });
-  const url = `https://site.api.espn.com/apis/site/v2/sports/${path}/teams/${encodeURIComponent(teamId)}/schedule?${params.toString()}`;
+  const url = `${ESPN_API_BASE}/apis/site/v2/sports/${path}/teams/${encodeURIComponent(teamId)}/schedule?${params.toString()}`;
 
   const res = await fetch(url);
   if (!res.ok) {
