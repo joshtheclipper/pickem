@@ -2,7 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const db = require('../db/db');
 const { requireAdmin } = require('../middleware/auth');
-const { fetchScoreboard, fetchNcaabConferences } = require('../services/espn');
+const { fetchScoreboard, fetchNcaabConferences, alignToSavedSides } = require('../services/espn');
 const { syncAndGrade, gradeSpreadProps } = require('../services/grading');
 const { isAltLine, isValidLine, spreadQuestion } = require('../services/spread');
 const push = require('../services/push');
@@ -136,8 +136,13 @@ router.post('/select-games', requireAdmin, (req, res) => {
       included = 1
   `);
 
+  // A game already saved keeps its home/away sides (see alignToSavedSides).
+  const savedSides = db.prepare('SELECT home_team_abbr, away_team_abbr FROM games WHERE espn_event_id = ?');
   const tx = db.transaction((list) => {
-    for (const g of list) upsert.run({ ...gameRow(g), points: parsePoints(g.points, 1) });
+    for (const g of list) {
+      const aligned = alignToSavedSides(g, savedSides.get(g.espn_event_id));
+      upsert.run({ ...gameRow(aligned), points: parsePoints(g.points, 1) });
+    }
   });
   tx(games);
 

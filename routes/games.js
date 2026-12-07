@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db/db');
 const { requireAuth } = require('../middleware/auth');
-const { fetchCurrentWeek, fetchScoreboard, fetchTeamSchedule, ncaabSeasonYearFor } = require('../services/espn');
+const { fetchCurrentWeek, fetchScoreboard, fetchTeamSchedule, ncaabSeasonYearFor, alignToSavedSides } = require('../services/espn');
 
 const router = express.Router();
 
@@ -177,7 +177,7 @@ async function getTeamSchedule(league, teamId, year) {
 async function ensureTeamIds(game) {
   if (game.home_team_id && game.away_team_id) return game;
   const events = await fetchScoreboard(game.league, game.week, game.season_year);
-  const ev = events.find((e) => e.espn_event_id === game.espn_event_id);
+  const ev = alignToSavedSides(events.find((e) => e.espn_event_id === game.espn_event_id), game);
   if (!ev || !ev.home_team_id || !ev.away_team_id) return game;
   db.prepare('UPDATE games SET home_team_id = ?, away_team_id = ? WHERE id = ?').run(
     ev.home_team_id,

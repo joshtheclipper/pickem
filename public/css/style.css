@@ -464,12 +464,8 @@ a { color: var(--accent-text); }
 
 /* Live football: a football beside the team with the ball, and the down &
    distance under the teams (red inside the 20). */
-.bug-ball { display: inline-flex; align-self: center; color: #c98b4e; }
-.bug-ball .laces { stroke: var(--surface2); }
-.bug-row.won .bug-ball { color: var(--on-accent); }
-.bug-row.won .bug-ball .laces { stroke: var(--accent); }
-.bug-row.lost .bug-ball { color: #fff; }
-.bug-row.lost .bug-ball .laces { stroke: var(--wrong); }
+.bug-ball { display: inline-flex; align-self: center; }
+.bug-ball img { display: block; width: 13px; height: 13px; } /* beats .bug-row img (the logos) */
 .bug-situation {
   display: flex; align-items: center; gap: 8px;
   margin: -4px 12px 12px; padding: 7px 10px;
@@ -478,6 +474,13 @@ a { color: var(--accent-text); }
 }
 .bug-situation .sit-down { font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; letter-spacing: 0.02em; color: var(--text); }
 .bug-situation.red-zone { background: var(--red-soft); }
+.bug-situation .sit-note {
+  margin-left: auto; padding: 3px 7px; border-radius: 999px;
+  font-size: 0.62rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--text); background: var(--surface);
+}
+.bug-situation .sit-note + .sit-rz { margin-left: 0; }
+.bug-situation .sit-last { font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; letter-spacing: 0.02em; color: var(--dim); }
 .bug-situation.red-zone .sit-down { color: var(--red); }
 .bug-situation .sit-rz {
   margin-left: auto; padding: 3px 7px; border-radius: 999px;
