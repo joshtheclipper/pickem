@@ -51,6 +51,7 @@ const migrations = [
   { table: 'games', column: 'down_distance', ddl: 'ALTER TABLE games ADD COLUMN down_distance TEXT' },
   { table: 'games', column: 'down_distance_short', ddl: 'ALTER TABLE games ADD COLUMN down_distance_short TEXT' },
   { table: 'games', column: 'red_zone', ddl: 'ALTER TABLE games ADD COLUMN red_zone INTEGER NOT NULL DEFAULT 0' },
+  { table: 'games', column: 'last_play', ddl: 'ALTER TABLE games ADD COLUMN last_play TEXT' },
   { table: 'users', column: 'whats_new_seen', ddl: 'ALTER TABLE users ADD COLUMN whats_new_seen TEXT' },
   { table: 'users', column: 'whats_new_auto', ddl: 'ALTER TABLE users ADD COLUMN whats_new_auto INTEGER NOT NULL DEFAULT 1' },
   { table: 'users', column: 'theme', ddl: "ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'dark' CHECK (theme IN ('dark','light','system'))" },

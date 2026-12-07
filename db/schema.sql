@@ -97,6 +97,10 @@ CREATE TABLE IF NOT EXISTS games (
   down_distance TEXT,
   down_distance_short TEXT,
   red_zone INTEGER NOT NULL DEFAULT 0,
+  -- Live football with no down & distance (after a score, kickoffs,
+  -- timeouts, between quarters): ESPN's last play, e.g. "MIN Field Goal
+  -- Good", shown in its place. NULL otherwise.
+  last_play TEXT,
   winner TEXT, -- 'home' | 'away' | 'tie' | NULL
   home_rank INTEGER, -- AP Top 25 rank (1-25), NULL if unranked
   away_rank INTEGER,

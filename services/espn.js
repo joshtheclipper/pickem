@@ -211,6 +211,114 @@ function regularSeasonWeekFromCalendar(cal, nowMs) {
   return null;
 }
 
+const football = (league) => league === 'NFL' || league === 'NCAAF';
+
+// ESPN play types that read badly on their own.
+const PLAY_RENAMES = { 'End Period': 'End of quarter' };
+
+const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The abbreviation of the team that called a timeout, from ESPN's play
+// text: "Timeout #1 by NE at 09:05." (NFL) or "Timeout Indiana, clock
+// 10:37" (college). Longest names are tried first so "Texas A&M" isn't
+// read as "Texas". '' when it can't tell.
+function timeoutTeam(text, sides) {
+  if (!text) return '';
+  const names = [];
+  for (const c of [sides.home, sides.away]) {
+    const t = c.team || {};
+    for (const n of [t.abbreviation, t.location, t.shortDisplayName, t.displayName, t.name]) {
+      if (n) names.push([n, t.abbreviation || '']);
+    }
+  }
+  names.sort((a, b) => b[0].length - a[0].length);
+  for (const [n, abbr] of names) {
+    if (new RegExp(`(?:\\bby|^\\s*Timeout)\\s+${escapeRegExp(n)}(?![\\w&])`, 'i').test(text)) return abbr;
+  }
+  return '';
+}
+
+// A stoppage worth naming next to the down & distance: who called a
+// timeout, an official's (TV) timeout, the two-minute warning. null for
+// any other play.
+function stoppageLabel(lp, sides) {
+  const type = lp && lp.type && lp.type.text;
+  if (!type) return null;
+  if (/^official timeout/i.test(type)) return 'TV timeout';
+  if (/timeout/i.test(type)) {
+    const team = timeoutTeam(lp.text, sides);
+    return team ? `${team} timeout` : 'Timeout';
+  }
+  if (/two.minute warning/i.test(type)) return 'Two-minute warning';
+  return null;
+}
+
+// How a drive ended, as the play to name after a TV timeout. ESPN's codes
+// from the drive a play belongs to (lastPlay.drive.result). `by` is whose
+// play it was, relative to the team ESPN gives the ball next: the scorer
+// kicks off ('ball'), except after a safety, and after a missed field goal
+// the other team takes over ('other').
+const DRIVE_RESULTS = {
+  TD: { label: 'Touchdown', by: 'ball' },
+  FG: { label: 'Field Goal Good', by: 'ball' },
+  'MISSED FG': { label: 'Field Goal Missed', by: 'other' },
+  SF: { label: 'Safety', by: 'other' },
+  SAFETY: { label: 'Safety', by: 'other' },
+  'INT TD': { label: 'Pick-six', by: 'ball' },
+  'FUMBLE TD': { label: 'Fumble Return TD', by: 'ball' },
+  'PUNT TD': { label: 'Punt Return TD', by: 'ball' },
+};
+function driveResult(result) {
+  if (!result) return null;
+  const r = String(result).toUpperCase();
+  return DRIVE_RESULTS[r] || (/\bTD$/.test(r) ? { label: 'Touchdown', by: 'ball' } : null);
+}
+
+// What a live football card shows when ESPN has no down & distance: right
+// after a score, around the try and kickoff, between quarters. A stoppage
+// is named as above; when it's the break before a kickoff (ESPN's down is
+// -1) it adds the play that led to it ("TV timeout · Last play: MIN
+// Touchdown"), or "Kickoff next" when it wasn't a score or a field goal. A scoring play gets the team in front
+// ("MIN Field Goal Good"); any other play is its type. Failing all that,
+// who has the ball, then ESPN's status ("Halftime"). Never null, so a live
+// football card always has the strip.
+//
+// Whose play it was: before a kickoff ESPN gives the ball to the kicking
+// team, which is the team that just scored (see DRIVE_RESULTS for the
+// exceptions).
+function betweenPlaysLabel(sit, statusType, sides, possession) {
+  const abbrFor = (teamId) => {
+    for (const c of [sides.home, sides.away]) {
+      if (c.team && teamId != null && String(c.team.id) === String(teamId)) return c.team.abbreviation || '';
+    }
+    return '';
+  };
+  const sideAbbr = (side) => (sides[side] && sides[side].team && sides[side].team.abbreviation) || '';
+  const lp = sit && sit.lastPlay;
+  const kickoffNext = sit.down === -1;
+  const stoppage = stoppageLabel(lp, sides);
+  if (stoppage) {
+    if (!kickoffNext) return stoppage;
+    const drive = driveResult(lp.drive && lp.drive.result);
+    if (!drive) return `${stoppage} · Kickoff next`;
+    const side = !possession ? null : drive.by === 'ball' ? possession : possession === 'home' ? 'away' : 'home';
+    const team = side ? sideAbbr(side) : '';
+    return `${stoppage} · Last play: ${team ? `${team} ` : ''}${drive.label}`;
+  }
+  const type = lp && lp.type && lp.type.text ? lp.type.text.replace(/\s*\(.*\)\s*$/, '').trim() : '';
+  if (type) {
+    const label = PLAY_RENAMES[type] || type;
+    // The team goes in front of a score, and of a missed field goal too.
+    const team = lp.scoreValue > 0 || /field goal/i.test(type) ? abbrFor(lp.team && lp.team.id) : '';
+    return team ? `${team} ${label}` : label;
+  }
+  if (possession) {
+    const abbr = possession === 'home' ? abbrFor(sides.home.team && sides.home.team.id) : abbrFor(sides.away.team && sides.away.team.id);
+    if (abbr) return `${abbr} ball`;
+  }
+  return (statusType && statusType.description) || 'In progress';
+}
+
 function normalizeEvent(ev, league, seasonYear, week) {
   const comp = ev.competitions && ev.competitions[0];
   const competitors = (comp && comp.competitors) || [];
@@ -245,9 +353,19 @@ function normalizeEvent(ev, league, seasonYear, week) {
   const possession = possId && home.team && String(home.team.id) === possId ? 'home'
     : possId && away.team && String(away.team.id) === possId ? 'away'
     : null;
-  const down_distance = (sit && sit.downDistanceText) || null;
-  const down_distance_short = (sit && sit.shortDownDistanceText) || null;
+  // Around a try or kickoff ESPN can send a down-less " & Goal at IU 3";
+  // that's no down & distance at all.
+  const ddText = sit && sit.downDistanceText ? sit.downDistanceText.trim() : '';
+  const hasDown = !!ddText && !ddText.startsWith('&');
+  const down_distance = hasDown ? ddText : null;
+  const down_distance_short = hasDown ? sit.shortDownDistanceText || null : null;
   const red_zone = sit && sit.isRedZone ? 1 : 0;
+  // Live football only: alongside a down & distance, a stoppage ("NE
+  // timeout"); without one, what's going on instead (see betweenPlaysLabel).
+  const sides = { home, away };
+  const last_play = !football(league) || status !== 'in_progress' ? null
+    : down_distance ? stoppageLabel(sit.lastPlay, sides)
+    : betweenPlaysLabel(sit, statusType, sides, possession);
 
   // AP Top 25 rank, when ESPN includes it. curatedRank.current is 1-25 for
   // ranked teams; anything else (commonly 99) means unranked.
@@ -293,6 +411,7 @@ function normalizeEvent(ev, league, seasonYear, week) {
     down_distance,
     down_distance_short,
     red_zone,
+    last_play,
     winner,
     home_rank,
     away_rank,
@@ -369,7 +488,39 @@ async function fetchTeamSchedule(league, teamId, year) {
   };
 }
 
+// Neutral-site games (conference title games, bowls) have no real home team,
+// and ESPN sometimes changes which side it calls home after we've saved the
+// game. Picks ('home'/'away') and spread lines are tied to the sides as we
+// saved them, so when ESPN's home is our away (and vice versa) this swaps
+// ESPN's per-side fields back onto our sides. Matched by abbreviation,
+// which nothing rewrites after the game is saved (team ids can be).
+const SIDE_PAIRS = [
+  ['home_team', 'away_team'],
+  ['home_team_abbr', 'away_team_abbr'],
+  ['home_team_logo', 'away_team_logo'],
+  ['home_team_id', 'away_team_id'],
+  ['home_conf_id', 'away_conf_id'],
+  ['home_score', 'away_score'],
+  ['home_rank', 'away_rank'],
+];
+const otherSide = (s) => (s === 'home' ? 'away' : s === 'away' ? 'home' : s);
+
+function alignToSavedSides(ev, saved) {
+  if (!ev || !saved || !ev.home_team_abbr || ev.home_team_abbr === ev.away_team_abbr) return ev;
+  const flipped = ev.home_team_abbr === saved.away_team_abbr && ev.away_team_abbr === saved.home_team_abbr;
+  if (!flipped) return ev;
+  const out = { ...ev };
+  for (const [h, a] of SIDE_PAIRS) {
+    out[h] = ev[a];
+    out[a] = ev[h];
+  }
+  out.winner = otherSide(ev.winner);
+  out.possession = otherSide(ev.possession);
+  return out;
+}
+
 module.exports = {
+  alignToSavedSides,
   fetchScoreboard,
   fetchCurrentWeek,
   fetchTeamSchedule,

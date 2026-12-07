@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-11-30d">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-06a">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -566,8 +566,8 @@
       x: svgIcon(12, 3.4, '<path d="M6 6l12 12M18 6L6 18"/>'),
       people: svgIcon(19, 2, '<path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1"/><circle cx="9.5" cy="7.5" r="3.5"/><path d="M21 19v-1a4 4 0 0 0-3-3.9M15.5 4.2a3.5 3.5 0 0 1 0 6.6"/>'),
       chart: svgIcon(19, 2, '<path d="M5 20V11M10.5 20V5M16 20v-7M21 20H3"/>'),
-      // Filled football; the laces are cut out in the row's background colour (see .bug-ball).
-      ball: '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="6.2" transform="rotate(-35 12 12)" fill="currentColor"/><path class="laces" d="M9.2 14.8l5.6-5.6M10.3 11.5l1.3 1.3M12 9.8l1.3 1.3M8.6 13.2l1.3 1.3" stroke-width="1.4" stroke-linecap="round"/></svg>',
+      // Full-colour football (public/icons/football.png): who has the ball.
+      ball: '<img src="/icons/football.png" width="13" height="13" alt="">',
     };
 
     // Where the player's pick on a team row stands. The marker at the end
@@ -634,15 +634,24 @@
     }
 
     // "3rd & 7 at NO 45" under the teams while a football play is on; red
-    // inside the 20. ESPN leaves it empty at halftime and between quarters.
+    // inside the 20, and a tag for a stoppage ("NE timeout", "TV timeout").
+    // When ESPN has no down & distance (after a score, kickoffs, halftime)
+    // the server sends what's going on instead, e.g. "MIN Field Goal Good"
+    // or "TV timeout · Kickoff next", so the strip stays put.
     function situationHtml(g) {
-      if (g.status !== 'in_progress' || !g.down_distance) return '';
+      if (g.status !== 'in_progress') return '';
+      if (!g.down_distance) {
+        return g.last_play
+          ? `<div class="bug-situation between-plays"><span class="sit-last">${escapeHtml(g.last_play)}</span></div>`
+          : '';
+      }
       const short = g.down_distance_short || '';
       const rest = short && g.down_distance.startsWith(short) ? g.down_distance.slice(short.length).trim() : '';
       return `
         <div class="bug-situation${g.red_zone ? ' red-zone' : ''}">
           <span class="sit-down">${escapeHtml(short || g.down_distance)}</span>
           ${rest ? `<span>${escapeHtml(rest)}</span>` : ''}
+          ${g.last_play ? `<span class="sit-note">${escapeHtml(g.last_play)}</span>` : ''}
           ${g.red_zone ? '<span class="sit-rz">Red zone</span>' : ''}
         </div>`;
     }

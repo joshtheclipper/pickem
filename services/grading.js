@@ -1,5 +1,5 @@
 const db = require('../db/db');
-const { fetchScoreboard } = require('./espn');
+const { fetchScoreboard, alignToSavedSides } = require('./espn');
 const { spreadWinner, isAltLine } = require('./spread');
 
 /**
@@ -105,7 +105,7 @@ async function syncAndGrade({ liveFootballOnly = false } = {}) {
 
     const updateStmt = db.prepare(`
       UPDATE games SET home_score = ?, away_score = ?, status = ?, status_detail = ?, winner = ?,
-        possession = ?, down_distance = ?, down_distance_short = ?, red_zone = ?,
+        possession = ?, down_distance = ?, down_distance_short = ?, red_zone = ?, last_play = ?,
         home_rank = ?, away_rank = ?,
         -- ESPN drops the line once a game tips off; keep the last one we saw.
         odds_summary = COALESCE(?, odds_summary),
@@ -113,7 +113,12 @@ async function syncAndGrade({ liveFootballOnly = false } = {}) {
       WHERE espn_event_id = ? AND league = ? AND season_year = ?
     `);
 
-    for (const ev of events) {
+    const savedSides = db.prepare(
+      'SELECT home_team_abbr, away_team_abbr FROM games WHERE espn_event_id = ? AND league = ? AND season_year = ?'
+    );
+
+    for (const espnEv of events) {
+      const ev = alignToSavedSides(espnEv, savedSides.get(espnEv.espn_event_id, league, season_year));
       const result = updateStmt.run(
         ev.home_score,
         ev.away_score,
@@ -124,6 +129,7 @@ async function syncAndGrade({ liveFootballOnly = false } = {}) {
         ev.down_distance,
         ev.down_distance_short,
         ev.red_zone,
+        ev.last_play,
         ev.home_rank,
         ev.away_rank,
         ev.odds_summary,
