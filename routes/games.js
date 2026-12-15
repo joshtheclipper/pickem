@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db/db');
 const { requireAuth } = require('../middleware/auth');
-const { fetchCurrentWeek, fetchScoreboard, fetchTeamSchedule, ncaabSeasonYearFor, alignToSavedSides } = require('../services/espn');
+const { fetchCurrentWeek, fetchScoreboard, fetchTeamSchedule, fetchWeekNames, ncaabSeasonYearFor, alignToSavedSides } = require('../services/espn');
 
 const router = express.Router();
 
@@ -254,6 +254,11 @@ router.get('/:id/matchup', requireAuth, async (req, res) => {
 // to its date estimate. `year` is the football season year; NCAAB works out
 // its own (a basketball season runs Nov-Mar and is labeled by its start
 // year), and every league's year comes back in `years`.
+//
+// week_names carries ESPN's names for the football postseason weeks of
+// that year ({ NFL: { 19: { name: 'Wild Card', dates: null } }, ... }), so
+// the pages can say "Wild Card" or "Bowls (Dec 13–20)" instead of "Week 19".
+// Read from ESPN's calendar, which is cached and warmed at startup.
 router.get('/current-week', requireAuth, async (req, res) => {
   const footballYear = Number(req.query.year) || new Date().getFullYear();
   const GRACE_MS = 6 * 60 * 60 * 1000;
@@ -266,9 +271,10 @@ router.get('/current-week', requireAuth, async (req, res) => {
   // Both ESPN lookups (cached, but the first hit after a restart is a real
   // request) run up front in parallel — this endpoint is on the Picks-page
   // render path.
-  const espnWeeks = Object.fromEntries(
-    await Promise.all(leagues.map(async (lg) => [lg, await getEspnCurrentWeek(lg)]))
-  );
+  const [espnWeeks, week_names] = await Promise.all([
+    Promise.all(leagues.map(async (lg) => [lg, await getEspnCurrentWeek(lg)])).then(Object.fromEntries),
+    Promise.all(['NFL', 'NCAAF'].map(async (lg) => [lg, await fetchWeekNames(lg, footballYear)])).then(Object.fromEntries),
+  ]);
 
   for (const league of leagues) {
     const year = league === 'NCAAB' ? ncaabSeasonYearFor() : footballYear;
@@ -309,7 +315,7 @@ router.get('/current-week', requireAuth, async (req, res) => {
     admin_weeks[league] = active ? active.week : rows[rows.length - 1].week + 1;
   }
 
-  res.json({ weeks, admin_weeks, years });
+  res.json({ weeks, admin_weeks, years, week_names });
 });
 
 // GET /api/games/weeks - distinct league/week/year combos available, for nav
