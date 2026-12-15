@@ -135,7 +135,7 @@
     </div>
   </div>
 
-  <script src="/js/api.js?v=2026-11-27"></script>
+  <script src="/js/api.js?v=2026-12-15"></script>
   <script>
     let league = 'NFL';
     // Per-league season year — basketball's 2026 season runs into March
@@ -293,8 +293,9 @@
     // or a league has no games yet.
     async function resolveCurrentWeeks() {
       try {
-        const { admin_weeks: aw, years } = await api.get(`/api/games/current-week?year=${yearByLeague.NFL}`);
+        const { admin_weeks: aw, years, week_names } = await api.get(`/api/games/current-week?year=${yearByLeague.NFL}`);
         if (years) Object.assign(yearByLeague, years);
+        setWeekNames(yearByLeague, week_names);
         if (aw) {
           for (const lg of Object.keys(weekByLeague)) if (aw[lg]) weekByLeague[lg] = aw[lg];
         }

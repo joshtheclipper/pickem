@@ -111,21 +111,192 @@ async function fetchNcaabConferences() {
     .sort((a, b) => a.short.localeCompare(b.short));
 }
 
+// --- Football postseason weeks ---
+// ESPN puts the postseason under seasontype 3 with its own week values, so
+// asking for "regular-season Week 16" finds nothing. We keep counting past
+// the last regular-season week instead (the college bowls start at Week 16
+// when the regular season ends at 15), and translate back here. The
+// postseason calendar comes in two shapes:
+//   NFL   - one entry per round (Wild Card, Divisional, ...), each a real
+//           week: one of our weeks per entry.
+//   NCAAF - "Bowls" spans the whole postseason (mid-Dec to late Jan), with
+//           "CFP" inside it. We cut it into weeks on the regular season's
+//           Monday-to-Monday cadence; the first one starts where the
+//           postseason does.
+const WEEK_MS = 7 * 86400000;
+
+// ESPN's endDate is the last minute of a range ("...T07:59Z", with the next
+// one starting at 08:00Z); +1 minute makes it an exclusive end.
+function calRange(entry) {
+  const start = Date.parse(entry.startDate);
+  const end = Date.parse(entry.endDate) + 60000;
+  return { value: Number(entry.value), label: entry.label || entry.alternateLabel || '', start, end };
+}
+
+// The postseason as our weeks: [{ week, start, end, espnWeeks, label }],
+// where espnWeeks are the seasontype-3 week values whose games can fall in
+// that [start, end) and label is ESPN's name for it ("Wild Card", or
+// "Bowls" for every college week). null if the calendar lacks either block.
+function postseasonWeeks(cal) {
+  if (!Array.isArray(cal)) return null;
+  const block = (v) => cal.find((b) => b && Number(b.value) === v && Array.isArray(b.entries) && b.entries.length);
+  const reg = block(2);
+  const post = block(3);
+  if (!reg || !post) return null;
+
+  const lastReg = calRange(reg.entries[reg.entries.length - 1]);
+  const entries = post.entries.map(calRange)
+    .filter((e) => !Number.isNaN(e.start) && !Number.isNaN(e.end))
+    .sort((a, b) => a.start - b.start);
+  if (Number.isNaN(lastReg.value) || Number.isNaN(lastReg.start) || !entries.length) return null;
+
+  const overlapping = entries.some((e, i) => i > 0 && e.start < entries[i - 1].end);
+  let ranges;
+  if (!overlapping) {
+    ranges = entries.map((e) => ({ start: e.start, end: e.end, label: e.label }));
+  } else {
+    // Every week is named after the entry spanning the most of the
+    // postseason ("Bowls", not "CFP").
+    const widest = entries.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a));
+    const postStart = Math.min(...entries.map((e) => e.start));
+    const postEnd = Math.max(...entries.map((e) => e.end));
+    ranges = [];
+    for (let s = lastReg.start + WEEK_MS; s < postEnd; s += WEEK_MS) {
+      ranges.push({
+        start: ranges.length ? s : Math.min(s, postStart),
+        end: Math.min(s + WEEK_MS, postEnd),
+        label: widest.label,
+      });
+    }
+  }
+  return ranges.map((r, i) => ({
+    week: lastReg.value + 1 + i,
+    start: r.start,
+    end: r.end,
+    espnWeeks: entries.filter((e) => e.start < r.end && r.start < e.end).map((e) => e.value),
+    label: r.label,
+  }));
+}
+
+// A season's calendar barely changes, so it's cached per league/year.
+// fetchCurrentWeek fills in the current season's as a side effect.
+const calendarCache = new Map(); // `${league}|${year}` -> { at, cal }
+const CALENDAR_TTL_OK = 12 * 60 * 60 * 1000;
+const CALENDAR_TTL_ERR = 5 * 60 * 1000;
+
+async function fetchSeasonCalendar(league, year) {
+  const key = `${league}|${year}`;
+  const hit = calendarCache.get(key);
+  if (hit && Date.now() - hit.at < (hit.cal ? CALENDAR_TTL_OK : CALENDAR_TTL_ERR)) return hit.cal;
+  let cal = null;
+  try {
+    // Any scoreboard for the season carries its calendar.
+    const params = new URLSearchParams({ year: String(year), seasontype: '2', week: '1' });
+    if (league === 'NCAAF') params.set('groups', '80');
+    const data = await fetchJson(
+      `${ESPN_API_BASE}/apis/site/v2/sports/${LEAGUE_PATHS[league]}/scoreboard?${params.toString()}`,
+      `${league} ${year} calendar`
+    );
+    cal = (data.leagues && data.leagues[0] && data.leagues[0].calendar) || null;
+  } catch (err) {
+    console.error(`ESPN calendar lookup failed for ${league} ${year}:`, err.message);
+  }
+  calendarCache.set(key, { at: Date.now(), cal: cal || (hit && hit.cal) || null });
+  return calendarCache.get(key).cal;
+}
+
+// Our postseason week for a league/year/week, or null for a regular-season
+// week (or when the calendar can't be had, which leaves the plain
+// regular-season lookup to run as before).
+async function postseasonWeek(league, year, week) {
+  const weeks = postseasonWeeks(await fetchSeasonCalendar(league, year));
+  return (weeks && weeks.find((w) => w.week === week)) || null;
+}
+
+// "Dec 13–20" / "Dec 28–Jan 3": the Eastern dates a [start, end) covers.
+function easternRangeText(start, end) {
+  const fmt = (ms, opts) => new Date(ms).toLocaleDateString('en-US', { timeZone: 'America/New_York', ...opts });
+  // ESPN's weeks turn over in the small hours Eastern (3 a.m.), so the
+  // last day is the one before the end's date.
+  const last = end - 12 * 60 * 60 * 1000;
+  const sameMonth = fmt(start, { month: 'short' }) === fmt(last, { month: 'short' });
+  return `${fmt(start, { month: 'short', day: 'numeric' })}–${fmt(last, sameMonth ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`;
+}
+
+/**
+ * ESPN's names for a football season's postseason weeks, keyed by our week
+ * number: { 19: { name: 'Wild Card', dates: null }, ... }. When several of
+ * our weeks share a name (the college bowl weeks) each also gets its dates,
+ * to tell them apart. Regular-season weeks aren't listed: they're just
+ * "Week N". Empty for NCAAB, or when ESPN's calendar can't be had.
+ */
+async function fetchWeekNames(league, year) {
+  if (!football(league)) return {};
+  const weeks = postseasonWeeks(await fetchSeasonCalendar(league, Number(year))) || [];
+  const out = {};
+  for (const w of weeks) {
+    if (!w.label) continue;
+    const shared = weeks.filter((x) => x.label === w.label).length > 1;
+    out[w.week] = { name: w.label, dates: shared ? easternRangeText(w.start, w.end) : null };
+  }
+  return out;
+}
+
+// "Week 7", or a postseason week's name: "Wild Card", "Bowls (Dec 13–20)".
+async function weekText(league, year, week) {
+  const named = (await fetchWeekNames(league, year))[week];
+  if (!named) return `Week ${week}`;
+  return named.dates ? `${named.name} (${named.dates})` : named.name;
+}
+
+// Every postseason game in one of our weeks: each ESPN postseason week that
+// overlaps it, kept to the games that kick off inside it.
+async function fetchPostseasonWeek(league, year, pw) {
+  const path = LEAGUE_PATHS[league];
+  const pages = await Promise.all(
+    pw.espnWeeks.map((espnWeek) => {
+      const params = new URLSearchParams({
+        week: String(espnWeek), seasontype: '3', year: String(year), limit: '500',
+      });
+      if (league === 'NCAAF') params.set('groups', '80');
+      return fetchJson(
+        `${ESPN_API_BASE}/apis/site/v2/sports/${path}/scoreboard?${params.toString()}`,
+        `${league} week ${pw.week} (postseason ${espnWeek})`
+      );
+    })
+  );
+  const seen = new Set();
+  const events = [];
+  for (const data of pages) {
+    for (const ev of data.events || []) {
+      const t = Date.parse(ev.date);
+      if (seen.has(ev.id) || !(t >= pw.start && t < pw.end)) continue;
+      seen.add(ev.id);
+      events.push(normalizeEvent(ev, league, year, pw.week));
+    }
+  }
+  events.sort((a, b) => new Date(a.start_time) - new Date(b.start_time));
+  return events;
+}
+
 /**
  * Fetch the scoreboard for a given league/week/year.
- * league: 'NFL' | 'NCAAF'
- * week: integer (regular season week number)
+ * league: 'NFL' | 'NCAAF' | 'NCAAB'
+ * week: integer, our week number (past the regular season it's a
+ *       postseason week; see postseasonWeeks)
  * year: integer (season year, e.g. 2026)
- * seasontype: 1=preseason, 2=regular season, 3=postseason
  */
-async function fetchScoreboard(league, week, year, seasontype = 2) {
+async function fetchScoreboard(league, week, year) {
   const path = LEAGUE_PATHS[league];
   if (!path) throw new Error(`Unknown league: ${league}`);
   if (league === 'NCAAB') return fetchNcaabWeek(Number(week), Number(year));
 
+  const pw = await postseasonWeek(league, Number(year), Number(week));
+  if (pw) return fetchPostseasonWeek(league, Number(year), pw);
+
   const params = new URLSearchParams({
     week: String(week),
-    seasontype: String(seasontype),
+    seasontype: '2',
     year: String(year),
   });
   // groups=80 restricts college football to FBS (top division) so we don't
@@ -149,9 +320,11 @@ async function fetchScoreboard(league, week, year, seasontype = 2) {
  * in right now", which rolls over to the next week a day or two after that
  * week's last game.
  *
- * Returns { week, seasontype, year }. `week` is null if ESPN's answer isn't
- * a regular-season week (preseason / postseason / off-season), so callers
- * can fall back to their own estimate rather than showing a bogus number.
+ * Returns { week, seasontype, year }. `week` is our week number: a
+ * regular-season week, or during the postseason one of the weeks counted on
+ * past it (see postseasonWeeks). null in the preseason and off-season, so
+ * callers can fall back to their own estimate rather than showing a bogus
+ * number.
  */
 async function fetchCurrentWeek(league) {
   const path = LEAGUE_PATHS[league];
@@ -178,12 +351,14 @@ async function fetchCurrentWeek(league) {
 
   // Prefer the calendar: it carries a real [startDate, endDate) for each
   // week, so we pin the week to today's date rather than trusting whenever
-  // ESPN happens to flip data.week.number. (NFL ships this shape; college
-  // football's calendar is a flat date list with no per-week entries, so it
-  // falls through to data.week.number below.)
+  // ESPN happens to flip data.week.number.
   const now = Date.now();
-  const calWeek = regularSeasonWeekFromCalendar(data.leagues && data.leagues[0] && data.leagues[0].calendar, now);
+  const cal = data.leagues && data.leagues[0] && data.leagues[0].calendar;
+  if (year && Array.isArray(cal)) calendarCache.set(`${league}|${year}`, { at: now, cal });
+  const calWeek = regularSeasonWeekFromCalendar(cal, now);
   if (calWeek) return { week: calWeek, seasontype: 2, year };
+  const postWeek = (postseasonWeeks(cal) || []).find((w) => w.start <= now && now < w.end);
+  if (postWeek) return { week: postWeek.week, seasontype: 3, year };
 
   // Fallback: ESPN's own "current week" pointer, but only trust it during
   // the regular season (seasontype 2) — a preseason "Week 2" is not our
@@ -529,6 +704,8 @@ module.exports = {
   fetchCurrentWeek,
   fetchTeamSchedule,
   fetchNcaabConferences,
+  fetchWeekNames,
+  weekText,
   normalizeEvent,
   ncaabSeasonYearFor,
   ncaabWeekFor,

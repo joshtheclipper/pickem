@@ -97,7 +97,7 @@
     <button class="btn" id="lockPicksBtn">Lock in</button>
   </div>
 
-  <script src="/js/api.js?v=2026-11-27"></script>
+  <script src="/js/api.js?v=2026-12-15"></script>
   <script src="/js/whats-new.js?v=2026-11-29b"></script>
   <script>
     let league = 'NFL';
@@ -152,8 +152,9 @@
     // request fails or a league has no games yet.
     async function resolveCurrentWeeks() {
       try {
-        const { weeks, years } = await api.get(`/api/games/current-week?year=${yearByLeague.NFL}`);
+        const { weeks, years, week_names } = await api.get(`/api/games/current-week?year=${yearByLeague.NFL}`);
         if (years) Object.assign(yearByLeague, years);
+        setWeekNames(yearByLeague, week_names);
         if (weeks) {
           for (const lg of Object.keys(weekByLeague)) if (weeks[lg]) weekByLeague[lg] = weeks[lg];
         }
@@ -1017,7 +1018,7 @@
       const search = `https://www.google.com/search?q=${encodeURIComponent(`${g.away_team} matchup against ${g.home_team}`)}`;
       const pin = `
         <a class="mu-pin" href="${search}" target="_blank" rel="noopener">
-          <span><b>Week ${g.week}</b> · this game</span>
+          <span><b>${weekShort(g.league, g.season_year, g.week)}</b> · this game</span>
           <span class="mu-go">Search this matchup<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></span>
         </a>`;
 
@@ -1198,7 +1199,7 @@
         <div class="winner-card">
           <div class="winner-stack">${faces}</div>
           <div style="min-width:0;flex:1">
-            <div class="winner-label">${ICON_CROWN(14)}${w.league} Week ${w.week} winner${w.winners.length > 1 ? 's' : ''}</div>
+            <div class="winner-label">${ICON_CROWN(14)}${w.league} ${weekShort(w.league, w.season_year, w.week)} winner${w.winners.length > 1 ? 's' : ''}</div>
             <div class="winner-name">${names}</div>
           </div>
           <div class="winner-score">

@@ -8,6 +8,7 @@
 
 const webpush = require('web-push');
 const db = require('./../db/db');
+const { weekText } = require('./espn');
 
 const PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || '';
 const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
@@ -68,7 +69,8 @@ async function notifySlatePosted({ league, season_year, week, kind }) {
     )
     .all();
 
-  return sendToSubs(subs, buildPayload({ league, week, kind }));
+  const where = `${league} ${await weekText(league, season_year, week).catch(() => `Week ${week}`)}`;
+  return sendToSubs(subs, buildPayload({ where, kind }));
 }
 
 // Sends one payload to a list of push_subscriptions rows ({ id, endpoint,
@@ -203,8 +205,8 @@ function buildReminderPayload(games, props) {
   };
 }
 
-function buildPayload({ league, week, kind }) {
-  const where = `${league} Week ${week}`;
+// where: "NFL Week 3", "NCAAF Bowls (Dec 13–20)".
+function buildPayload({ where, kind }) {
   if (kind === 'props') {
     return {
       title: `New prop — ${where}`,

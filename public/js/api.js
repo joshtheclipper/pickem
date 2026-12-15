@@ -142,16 +142,39 @@ function weekDates(league, seasonYear, week) {
   return `${md(start, true)}–${md(end, !sameMonth)}`;
 }
 
-// "Week 3", plus the dates for NCAAB: "Week 3 (Nov 16–22)". For messages.
+// ESPN's names for football postseason weeks ("Wild Card", "Bowls"), from
+// the server's current-week answer (week_names). Keyed `league|year|week`
+// -> { name, dates }; dates is set when several weeks share a name (the
+// college bowl weeks). A week without one is just "Week N".
+const WEEK_NAMES = new Map();
+function setWeekNames(years, weekNames) {
+  for (const [lg, weeks] of Object.entries(weekNames || {})) {
+    for (const [wk, named] of Object.entries(weeks || {})) WEEK_NAMES.set(`${lg}|${years[lg]}|${wk}`, named);
+  }
+}
+const weekNamed = (league, seasonYear, week) => WEEK_NAMES.get(`${league}|${seasonYear}|${week}`) || null;
+
+// "Week 3" or "Wild Card" / "Bowls", without dates. For tight spots.
+function weekShort(league, seasonYear, week) {
+  const named = weekNamed(league, seasonYear, week);
+  return named ? named.name : `Week ${week}`;
+}
+
+// "Week 3", plus the dates for NCAAB: "Week 3 (Nov 16–22)", or a
+// postseason week's name: "Wild Card", "Bowls (Dec 13–20)". For messages.
 function weekText(league, seasonYear, week) {
+  const named = weekNamed(league, seasonYear, week);
+  if (named) return named.dates ? `${named.name} (${named.dates})` : named.name;
   const dates = weekDates(league, seasonYear, week);
   return dates ? `Week ${week} (${dates})` : `Week ${week}`;
 }
 
-// The week-nav label: NCAAB's dates go on a small second line.
+// The week-nav label: NCAAB's dates (or a bowl week's) go on a small
+// second line.
 function weekLabelHtml(league, seasonYear, week) {
-  const dates = weekDates(league, seasonYear, week);
-  return `Week ${week}${dates ? `<small>${dates}</small>` : ''}`;
+  const named = weekNamed(league, seasonYear, week);
+  const dates = named ? named.dates : weekDates(league, seasonYear, week);
+  return `${named ? named.name : `Week ${week}`}${dates ? `<small>${dates}</small>` : ''}`;
 }
 
 // A rough date-only week estimate, used only as a fallback when the server
