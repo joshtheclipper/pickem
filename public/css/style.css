@@ -1043,33 +1043,26 @@ a { color: var(--accent-text); }
   .floating-save-text { white-space: normal; text-align: center; }
 }
 
-/* The player's "lock in picks" bar pins flush to the bottom edge as a
-   full-width action bar. The centered floating pill above drifts over
-   content during iOS Safari momentum scroll and reads as "in the way";
-   an edge-anchored bar stays glued down. Kept scoped to this id so the
-   admin page's stacked floating bars are unaffected. */
+/* The player's "lock in picks" bar: a pill floating just above the
+   bottom edge, inset from the sides (no translateX centering, which drifted
+   during iOS Safari momentum scroll). The admin page's save bars share the
+   look (admin-improvements.css, .edge-bar). */
 #lockPicksBar.floating-save-bar {
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  margin: 0 auto;
   transform: none;
-  max-width: none;
+  max-width: 720px;
   flex-direction: row;
   justify-content: space-between;
-  border-radius: 16px 16px 0 0;
-  border-left: 0;
-  border-right: 0;
-  border-bottom: 0;
-  padding: 12px 16px;
-  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  border-radius: 999px;
+  padding: 8px 8px 8px 22px;
 }
 #lockPicksBar .lock-copy { min-width: 0; }
 #lockPicksBar .lock-title { font-weight: 800; font-size: 0.9rem; }
 #lockPicksBar .lock-sub { font-size: 0.75rem; color: var(--bar-dim); }
-#lockPicksBar .btn { width: auto; flex-shrink: 0; }
-@media (min-width: 760px) {
-  #lockPicksBar.floating-save-bar { padding-left: calc(50vw - 364px); padding-right: calc(50vw - 364px); }
-}
+#lockPicksBar .btn { width: auto; flex-shrink: 0; border-radius: 999px; padding-left: 22px; padding-right: 22px; }
 
 /* --- Admin-edited pick indicator --- */
 /* Shown at the bottom-right of a player's own game card (next to the
@@ -1390,3 +1383,16 @@ body.wn-open { overflow: hidden; }
 }
 .icon-btn.has-island .admin-alert { right: auto; left: 7px; }
 .island-mark { font-size: 0.85em; }
+
+/* --- League logos (leagueLogoHtml in api.js) --- */
+.league-logo { position: relative; display: inline-block; flex: none; vertical-align: middle; }
+.league-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* NCAA logo with a small sport badge in the corner. */
+.league-logo .league-logo-sport {
+  position: absolute; right: -18%; bottom: -14%;
+  width: 62%; height: 62%;
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.7));
+}
+.has-logo { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.league-tab.has-logo { padding: 0 12px 0 10px; }
+.league-tab.has-logo .league-logo { margin-right: 2px; }

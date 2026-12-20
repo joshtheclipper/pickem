@@ -2,22 +2,12 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const db = require('../db/db');
 const { requireAdmin } = require('../middleware/auth');
-const { fetchScoreboard, fetchNcaabConferences, alignToSavedSides } = require('../services/espn');
+const { fetchScoreboard, fetchNcaabConferences, fetchTeams } = require('../services/espn');
 const { syncAndGrade, gradeSpreadProps } = require('../services/grading');
-const { isAltLine, isValidLine, spreadQuestion } = require('../services/spread');
-const push = require('../services/push');
+const { parsePoints, POINTS_ERROR, SlateError, saveGames, addSpreadPick, addProp } = require('../services/slate');
+const autoSlate = require('../services/autoSlate');
 
 const router = express.Router();
-
-// Point values are whole numbers from 1 to MAX_POINTS. Returns the parsed
-// number, `fallback` when the value is missing, or null when it's invalid.
-const MAX_POINTS = 100;
-function parsePoints(v, fallback) {
-  if (v === undefined || v === null || v === '') return fallback;
-  const n = Number(v);
-  return Number.isInteger(n) && n >= 1 && n <= MAX_POINTS ? n : null;
-}
-const POINTS_ERROR = `points must be a whole number from 1 to ${MAX_POINTS}`;
 
 // GET /api/admin/fetch-games?league=NFL&week=1&year=2026
 // Pulls the full slate from ESPN so the admin can pick which ones to include.
@@ -71,32 +61,6 @@ router.get('/conferences', requireAdmin, async (req, res) => {
 });
 
 // The games-table columns for an ESPN event as sent by the admin page.
-function gameRow(g) {
-  return {
-    espn_event_id: g.espn_event_id,
-    league: g.league,
-    season_year: g.season_year,
-    week: g.week,
-    start_time: g.start_time,
-    home_team: g.home_team,
-    home_team_abbr: g.home_team_abbr,
-    home_team_logo: g.home_team_logo || null,
-    away_team: g.away_team,
-    away_team_abbr: g.away_team_abbr,
-    away_team_logo: g.away_team_logo || null,
-    home_score: g.home_score !== undefined ? g.home_score : null,
-    away_score: g.away_score !== undefined ? g.away_score : null,
-    status: g.status || 'scheduled',
-    status_detail: g.status_detail || null,
-    winner: g.winner || null,
-    home_rank: g.home_rank || null,
-    away_rank: g.away_rank || null,
-    odds_summary: g.odds_summary || null,
-    home_team_id: g.home_team_id || null,
-    away_team_id: g.away_team_id || null,
-  };
-}
-
 // POST /api/admin/select-games  { games: [ {espn_event_id, league, ...}, ... ] }
 // Saves the admin's chosen subset (10-15 games) as the official challenge slate for that week.
 router.post('/select-games', requireAdmin, (req, res) => {
@@ -108,59 +72,7 @@ router.post('/select-games', requireAdmin, (req, res) => {
     return res.status(400).json({ error: POINTS_ERROR });
   }
 
-  const upsert = db.prepare(`
-    INSERT INTO games (
-      espn_event_id, league, season_year, week, start_time,
-      home_team, home_team_abbr, home_team_logo,
-      away_team, away_team_abbr, away_team_logo,
-      home_score, away_score, status, status_detail, winner,
-      home_rank, away_rank, odds_summary, home_team_id, away_team_id, points, included
-    ) VALUES (@espn_event_id, @league, @season_year, @week, @start_time,
-      @home_team, @home_team_abbr, @home_team_logo,
-      @away_team, @away_team_abbr, @away_team_logo,
-      @home_score, @away_score, @status, @status_detail, @winner,
-      @home_rank, @away_rank, @odds_summary, @home_team_id, @away_team_id, @points, 1)
-    ON CONFLICT(espn_event_id) DO UPDATE SET
-      start_time = excluded.start_time,
-      home_score = excluded.home_score,
-      away_score = excluded.away_score,
-      status = excluded.status,
-      status_detail = excluded.status_detail,
-      winner = excluded.winner,
-      home_rank = excluded.home_rank,
-      away_rank = excluded.away_rank,
-      odds_summary = COALESCE(excluded.odds_summary, games.odds_summary),
-      home_team_id = COALESCE(excluded.home_team_id, games.home_team_id),
-      away_team_id = COALESCE(excluded.away_team_id, games.away_team_id),
-      points = excluded.points,
-      included = 1
-  `);
-
-  // A game already saved keeps its home/away sides (see alignToSavedSides).
-  const savedSides = db.prepare('SELECT home_team_abbr, away_team_abbr FROM games WHERE espn_event_id = ?');
-  const tx = db.transaction((list) => {
-    for (const g of list) {
-      const aligned = alignToSavedSides(g, savedSides.get(g.espn_event_id));
-      upsert.run({ ...gameRow(aligned), points: parsePoints(g.points, 1) });
-    }
-  });
-  tx(games);
-
-  // Ping opted-in players that a slate is up, once per league/week (the
-  // service dedupes, so re-saving the same week doesn't re-notify). Fire and
-  // forget — a push hiccup must not fail the save.
-  const slates = new Map();
-  for (const g of games) {
-    slates.set(`${g.league}|${g.season_year}|${g.week}`, {
-      league: g.league,
-      season_year: g.season_year,
-      week: g.week,
-      kind: 'games',
-    });
-  }
-  for (const slate of slates.values()) {
-    push.notifySlatePosted(slate).catch((err) => console.error('notifySlatePosted:', err.message));
-  }
+  saveGames(games.map((g) => ({ ...g, points: parsePoints(g.points, 1) })));
 
   res.json({ ok: true, saved: games.length });
 });
@@ -326,30 +238,6 @@ router.post('/prop-picks/edit', requireAdmin, (req, res) => {
   res.json({ ok: true, is_correct: isCorrect });
 });
 
-// A spread pick's game, saved to the games table if it isn't there yet
-// (included = 0, so it doesn't join the regular slate — the score sync still
-// keeps its score up to date). Returns the games row, or null.
-const insertGameIfNew = db.prepare(`
-  INSERT INTO games (
-    espn_event_id, league, season_year, week, start_time,
-    home_team, home_team_abbr, home_team_logo,
-    away_team, away_team_abbr, away_team_logo,
-    home_score, away_score, status, status_detail, winner,
-    home_rank, away_rank, odds_summary, home_team_id, away_team_id, included
-  ) VALUES (@espn_event_id, @league, @season_year, @week, @start_time,
-    @home_team, @home_team_abbr, @home_team_logo,
-    @away_team, @away_team_abbr, @away_team_logo,
-    @home_score, @away_score, @status, @status_detail, @winner,
-    @home_rank, @away_rank, @odds_summary, @home_team_id, @away_team_id, 0)
-  ON CONFLICT(espn_event_id) DO UPDATE SET
-    odds_summary = COALESCE(excluded.odds_summary, games.odds_summary)
-`);
-function spreadGame(game) {
-  if (!game || !game.espn_event_id || !game.home_team_abbr || !game.away_team_abbr || !game.start_time) return null;
-  insertGameIfNew.run(gameRow(game));
-  return db.prepare('SELECT * FROM games WHERE espn_event_id = ?').get(game.espn_event_id);
-}
-
 // POST /api/admin/props  { league, week, season_year, question, locks_at?, points? }
 //   or, for a spread pick: { kind: 'spread', league, week, season_year, game, home_line, points? }
 // Creates a free-text yes/no prop question, or a spread pick on one game.
@@ -360,65 +248,22 @@ function spreadGame(game) {
 router.post('/props', requireAdmin, (req, res) => {
   const { league, week, season_year, locks_at } = req.body || {};
   const isSpread = req.body && req.body.kind === 'spread';
-  let { question } = req.body || {};
+  const { question } = req.body || {};
   if (!league || !week || !season_year || (!isSpread && (!question || !String(question).trim()))) {
     return res.status(400).json({ error: 'league, week, season_year, and question are required' });
   }
   const points = parsePoints(req.body.points, 1);
   if (points === null) return res.status(400).json({ error: POINTS_ERROR });
 
-  let info;
-  if (isSpread) {
-    const homeLine = Number(req.body.home_line);
-    if (!isValidLine(homeLine)) {
-      return res.status(400).json({ error: 'The line must be a half point, like 3.5 or 7.5' });
-    }
-    const g = req.body.game || {};
-    if (g.league !== league || Number(g.season_year) !== Number(season_year) || Number(g.week) !== Number(week)) {
-      return res.status(400).json({ error: 'Pick a game from this league and week' });
-    }
-    const game = spreadGame(g);
-    if (!game) return res.status(400).json({ error: 'Pick a game for the spread pick' });
-    if (game.status !== 'scheduled' || new Date(game.start_time) <= new Date()) {
-      return res.status(400).json({ error: 'That game has already started' });
-    }
-    // One spread pick per game. Without this a double-tapped Add button
-    // posted the same spread twice.
-    const dup = db
-      .prepare("SELECT id FROM props WHERE kind = 'spread' AND game_id = ? AND included = 1")
-      .get(game.id);
-    if (dup) {
-      return res.status(400).json({ error: 'That game already has a spread pick. Delete it first to use a different line.' });
-    }
-    const altLine = isAltLine(homeLine, game) ? 1 : 0;
-    question = spreadQuestion(game, homeLine);
-    info = db
-      .prepare(
-        `INSERT INTO props (league, season_year, week, question, locks_at, points, kind, game_id, home_line, alt_line)
-         VALUES (?, ?, ?, ?, ?, ?, 'spread', ?, ?, ?)`
-      )
-      .run(league, season_year, week, question, game.start_time, points, game.id, homeLine, altLine);
-  } else {
-    info = db
-      .prepare(
-        'INSERT INTO props (league, season_year, week, question, locks_at, points) VALUES (?, ?, ?, ?, ?, ?)'
-      )
-      .run(league, season_year, week, String(question).trim(), locks_at || null, points);
+  try {
+    const id = isSpread
+      ? addSpreadPick({ league, week, season_year, game: req.body.game, home_line: req.body.home_line, points })
+      : addProp({ league, week, season_year, question, locks_at, points });
+    res.json({ ok: true, id });
+  } catch (err) {
+    if (err instanceof SlateError) return res.status(400).json({ error: err.message });
+    throw err;
   }
-
-  // First prop for this league/week? Let opted-in players know there's
-  // something new to pick. notifySlatePosted dedupes on (league,week,'props'),
-  // so later props that week stay quiet even if this count check races.
-  const propCount = db
-    .prepare('SELECT COUNT(*) AS c FROM props WHERE league = ? AND season_year = ? AND week = ? AND included = 1')
-    .get(league, season_year, week).c;
-  if (propCount === 1) {
-    push
-      .notifySlatePosted({ league, season_year, week, kind: 'props' })
-      .catch((err) => console.error('notifySlatePosted:', err.message));
-  }
-
-  res.json({ ok: true, id: info.lastInsertRowid });
 });
 
 // GET /api/admin/props?league=&week=&year= - list props for a week (admin view, includes closed ones)
@@ -624,5 +469,140 @@ router.post('/users/make-admin', requireAdmin, (req, res) => {
 
   res.json({ ok: true });
 });
+
+// --- Auto-slate (services/autoSlate.js) ---
+// A SlateError is the admin's mistake (a bad setting, a run that can't be
+// changed any more) and comes back as a 400 with its message.
+const slateRoute = (fn) => async (req, res) => {
+  try {
+    res.json(await fn(req));
+  } catch (err) {
+    if (err instanceof SlateError) return res.status(400).json({ error: err.message });
+    console.error('auto-slate:', err);
+    res.status(500).json({ error: err.message });
+  }
+};
+const checkLeague = (league) => {
+  if (!autoSlate.LEAGUES.includes(league)) throw new SlateError('Unknown league');
+  return league;
+};
+
+// GET /api/admin/auto-slate - every league's settings (and when it next
+// builds/posts) plus the latest runs.
+router.get('/auto-slate', requireAdmin, slateRoute(() => {
+  const leagues = {};
+  for (const lg of autoSlate.LEAGUES) leagues[lg] = { config: autoSlate.getSettings(lg).config, next: autoSlate.nextTimes(lg) };
+  return { leagues, runs: autoSlate.recentRuns() };
+}));
+
+// A league's teams from ESPN, cached for a day (a failed fetch is retried
+// after a few minutes, and the last good list is kept meanwhile).
+const teamCache = {}; // league -> { at, list }
+async function leagueTeams(league) {
+  const hit = teamCache[league];
+  const ttl = hit && hit.list ? 24 * 60 * 60 * 1000 : 3 * 60 * 1000;
+  if (!hit || Date.now() - hit.at >= ttl) {
+    let list = null;
+    try {
+      list = await fetchTeams(league);
+      if (!list.length) list = null;
+    } catch (err) {
+      console.error(`teams: ESPN lookup failed for ${league}:`, err.message);
+    }
+    teamCache[league] = { at: Date.now(), list: list || (hit && hit.list) || null };
+  }
+  return teamCache[league].list;
+}
+
+// GET /api/admin/teams?league= - the league's teams, for the Auto-slate
+// page's Always/Never include check.
+router.get('/teams', requireAdmin, slateRoute(async (req) => {
+  const league = checkLeague(req.query.league);
+  const teams = await leagueTeams(league);
+  if (!teams) throw new Error('Couldn’t load teams from ESPN');
+  return { teams };
+}));
+
+// The same check the page does before saving: every Always/Never include
+// entry has to be one of the league's abbreviations. Skipped when ESPN
+// can't be reached, so an outage doesn't block saving the other settings.
+async function checkTeams(league, config) {
+  const teams = await leagueTeams(league);
+  if (!teams || !config) return;
+  const known = new Set(teams.map((t) => t.abbr.toUpperCase()));
+  for (const [field, label] of [['include_teams', 'Always include'], ['exclude_teams', 'Never include']]) {
+    const list = Array.isArray(config[field]) ? config[field] : [];
+    const bad = list.map((t) => String(t).trim().toUpperCase()).filter((t) => t && !known.has(t));
+    if (bad.length) throw new SlateError(`${label}: ${bad.join(', ')} ${bad.length === 1 ? 'isn’t a' : 'aren’t'} ${league} team abbreviation${bad.length === 1 ? '' : 's'}`);
+  }
+  const inc = new Set((config.include_teams || []).map((t) => String(t).trim().toUpperCase()));
+  const both = (config.exclude_teams || []).map((t) => String(t).trim().toUpperCase()).filter((t) => inc.has(t));
+  if (both.length) throw new SlateError(`${both.join(', ')} can’t be in both Always include and Never include`);
+}
+
+// POST /api/admin/auto-slate/:league { config } - save a league's settings.
+router.post('/auto-slate/:league', requireAdmin, slateRoute(async (req) => {
+  const league = checkLeague(req.params.league);
+  await checkTeams(league, req.body && req.body.config);
+  const config = autoSlate.saveSettings(league, req.body && req.body.config);
+  return { config, next: autoSlate.nextTimes(league) };
+}));
+
+// GET /api/admin/auto-slate/pending?league=&week=&year= - a "Wait for me"
+// run waiting for this week's Slate screen, or { run: null }.
+router.get('/auto-slate-pending', requireAdmin, slateRoute((req) => {
+  const league = checkLeague(req.query.league);
+  return { run: autoSlate.pendingRun(league, Number(req.query.year), Number(req.query.week)) };
+}));
+
+// POST /api/admin/auto-slate/runs/:id/(posted|discard) - the admin saved
+// the Slate screen it filled in, or dismissed it.
+router.post('/auto-slate/runs/:id/:action', requireAdmin, slateRoute((req) => {
+  const act = { posted: autoSlate.markPosted, discard: autoSlate.discard }[req.params.action];
+  if (!act) throw new SlateError('Unknown action');
+  return { run: act(Number(req.params.id)) };
+}));
+
+// POST /api/admin/quick-slate { league, week, year } - this week's picks by
+// the league's slate rules. Saves nothing; the Slate screen checks them.
+router.post('/quick-slate', requireAdmin, slateRoute(async (req) => {
+  const { league, week, year } = req.body || {};
+  checkLeague(league);
+  if (!Number.isInteger(Number(week)) || !Number.isInteger(Number(year))) throw new SlateError('week and year are required');
+  return { plan: await autoSlate.quickPlan(league, Number(week), Number(year)) };
+}));
+
+// GET /api/admin/overview?league=&week=&year= - the Admin home screen: this
+// week's saved slate, the league's auto-slate, and the player count.
+router.get('/overview', requireAdmin, slateRoute((req) => {
+  const league = checkLeague(req.query.league);
+  const week = Number(req.query.week);
+  const year = Number(req.query.year);
+  const games = db
+    .prepare('SELECT COUNT(*) AS n, MIN(start_time) AS first FROM games WHERE league = ? AND season_year = ? AND week = ? AND included = 1')
+    .get(league, year, week);
+  const props = db
+    .prepare("SELECT SUM(kind = 'spread') AS spreads, SUM(kind = 'prop') AS props, MIN(locks_at) AS first FROM props WHERE league = ? AND season_year = ? AND week = ? AND included = 1")
+    .get(league, year, week);
+  const { config } = autoSlate.getSettings(league);
+  const pending = autoSlate.pendingRun(league, year, week);
+  const scheduled = db
+    .prepare("SELECT id, post_at FROM auto_slate_runs WHERE league = ? AND season_year = ? AND week = ? AND status = 'approved' ORDER BY id DESC LIMIT 1")
+    .get(league, year, week);
+  return {
+    games: games.n,
+    spreads: props.spreads || 0,
+    props: props.props || 0,
+    first_kickoff: [games.first, props.first].filter(Boolean).sort()[0] || null,
+    players: db.prepare('SELECT COUNT(*) AS n FROM users').get().n,
+    auto: {
+      enabled: config.enabled,
+      approval: config.approval,
+      next: autoSlate.nextTimes(league),
+      waiting: !!pending,
+      posts_at: scheduled ? scheduled.post_at : null,
+    },
+  };
+}));
 
 module.exports = router;

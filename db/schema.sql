@@ -200,3 +200,37 @@ CREATE TABLE IF NOT EXISTS prop_picks (
 CREATE INDEX IF NOT EXISTS idx_props_week ON props(league, season_year, week);
 CREATE INDEX IF NOT EXISTS idx_prop_picks_user ON prop_picks(user_id);
 CREATE INDEX IF NOT EXISTS idx_prop_picks_prop ON prop_picks(prop_id);
+
+-- Auto-slate: builds each league's weekly slate from ESPN on a schedule.
+-- One settings row per league; `config` is JSON (see services/autoSlate.js
+-- for its fields and defaults). last_build_slot remembers which scheduled
+-- build time already ran, so a restart doesn't build the same week twice.
+CREATE TABLE IF NOT EXISTS auto_slate_settings (
+  league TEXT PRIMARY KEY CHECK (league IN ('NFL','NCAAF','NCAAB')),
+  config TEXT NOT NULL,
+  last_build_slot TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Each week the auto-slate builds. status:
+--   draft     - "Wait for me": fills the Slate screen for an admin to post
+--   approved  - "Post automatically": posts at post_at
+--   posted    - in the real slate (games / props)
+--   discarded - an admin dismissed it
+--   skipped   - nothing built or posted (the week already had a slate, no games fit, ...); `note` says why
+--   failed    - building or posting hit an error; `note` has it
+-- `plan` is JSON: { games: [{ event, straight, spread }], props: [{ question, points }] }.
+CREATE TABLE IF NOT EXISTS auto_slate_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  league TEXT NOT NULL CHECK (league IN ('NFL','NCAAF','NCAAB')),
+  season_year INTEGER NOT NULL,
+  week INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('draft','approved','posted','discarded','skipped','failed')),
+  post_at TEXT,
+  plan TEXT,
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  posted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_auto_slate_runs_week ON auto_slate_runs(league, season_year, week);

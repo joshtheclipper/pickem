@@ -194,3 +194,31 @@ function estimateCurrentWeek(league) {
   const diffDays = Math.floor((now - seasonStart) / 86400000);
   return Math.max(1, Math.min(18, Math.floor(diffDays / 7) + 1));
 }
+
+// League logos, from ESPN's CDN like the team logos. NCAAF and NCAAB share
+// the NCAA logo, so each gets a small football or basketball badge.
+const LEAGUE_LOGO = {
+  NFL: 'https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png',
+  NCAA: 'https://a.espncdn.com/i/espn/misc_logos/500/ncaa.png',
+  NCAAF: 'https://a.espncdn.com/redesign/assets/img/icons/ESPN-icon-football-college.png',
+  NCAAB: 'https://a.espncdn.com/redesign/assets/img/icons/ESPN-icon-basketball.png',
+};
+function leagueLogoHtml(league, size = 20) {
+  const dim = `width:${size}px;height:${size}px`;
+  if (league === 'NFL') {
+    return `<span class="league-logo" style="${dim}" aria-hidden="true"><img src="${LEAGUE_LOGO.NFL}" alt="" loading="lazy"></span>`;
+  }
+  if (!LEAGUE_LOGO[league]) return '';
+  return `<span class="league-logo ncaa" style="${dim}" aria-hidden="true"><img src="${LEAGUE_LOGO.NCAA}" alt="" loading="lazy">`
+    + `<img class="league-logo-sport" src="${LEAGUE_LOGO[league]}" alt="" loading="lazy"></span>`;
+}
+// Puts the logo in front of the name on every league button under `root`
+// (data-league, or data-scope on the leaderboard's tabs).
+function addLeagueLogos(root = document, size = 18) {
+  root.querySelectorAll('[data-league], [data-scope]').forEach((btn) => {
+    const lg = btn.dataset.league || btn.dataset.scope;
+    if (btn.querySelector('.league-logo') || !LEAGUE_LOGO[lg] || lg === 'NCAA') return;
+    btn.insertAdjacentHTML('afterbegin', leagueLogoHtml(lg, size));
+    btn.classList.add('has-logo');
+  });
+}
