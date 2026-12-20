@@ -1112,6 +1112,11 @@
     // the save fails. `g` is the game's entry in currentGames.
     async function makePick(g, pick, card) {
       if (tooSoon(`g:${g.id}`)) return;
+      // A card left unchanged by a refresh is reused as is, so its click
+      // handler still holds the game object from the load that drew it.
+      // Work on the live entry in currentGames instead, or updateLockBar
+      // won't see the new pick until the next poll.
+      g = currentGames.find((x) => x.id === g.id) || g;
       const prev = { my_pick: g.my_pick, my_pick_locked: g.my_pick_locked, my_pick_admin_overridden: g.my_pick_admin_overridden };
       const deselect = g.my_pick === pick;
       Object.assign(g, { my_pick: deselect ? null : pick, my_pick_locked: false, my_pick_admin_overridden: false });
@@ -1136,6 +1141,7 @@
     // Same for a spread pick or a yes/no prop. `p` is its entry in currentProps.
     async function makePropAnswer(p, answer, card) {
       if (tooSoon(`p:${p.id}`)) return;
+      p = currentProps.find((x) => x.id === p.id) || p; // the live entry: see makePick
       const render = p.kind === 'spread' && p.game ? renderSpreadProp : renderProp;
       const prev = { my_answer: p.my_answer, my_answer_locked: p.my_answer_locked, my_answer_admin_overridden: p.my_answer_admin_overridden };
       const deselect = p.my_answer === answer;
