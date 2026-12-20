@@ -33,6 +33,8 @@
   --cold: #6cb4ff;
   --cold-soft: rgba(108, 180, 255, 0.16);
   --you: #141b12;
+  --heat-2: rgba(200, 245, 60, 0.22);
+  --heat-1: rgba(200, 245, 60, 0.11);
   --winner-line: #2f3d1a;
   --bar: #1a2128;
   --bar-line: #2d3842;
@@ -94,6 +96,8 @@
   --cold: #1f6fd1;
   --cold-soft: #e2eefc;
   --you: #f5fce3;
+  --heat-2: #d9f39a;
+  --heat-1: #eef9d4;
   --winner-line: #cfe89a;
   --bar: #0e1318;
   --bar-line: #0e1318;
@@ -618,53 +622,150 @@ a { color: var(--accent-text); }
 .winner-score small { font-size: 0.8rem; }
 .winner-score-sub { font-size: 0.75rem; font-weight: 700; color: var(--dim); }
 
-.podium {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: end;
-  gap: 8px;
-  margin-top: 22px;
-}
-.podium-spot { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-.podium-name { font-weight: 800; font-size: 0.9rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.podium-tags { display: flex; gap: 6px; align-items: center; min-height: 20px; font-size: 0.7rem; font-weight: 800; }
-.podium-block {
-  width: 100%;
-  border-radius: 12px 12px 0 0;
-  background: var(--surface2);
-  border: 1px solid var(--line2);
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-}
-.podium-block .num { line-height: 1; }
-.podium-block small { font-size: 0.75rem; color: var(--dim); font-weight: 700; }
-.podium-spot.first .podium-block { background: var(--accent); border-color: var(--accent-border); color: var(--on-accent); }
-.podium-spot.first .podium-block small { color: var(--on-accent); font-weight: 800; }
-.podium-spot.first .avatar { box-shadow: 0 0 0 3px var(--accent); }
-.podium-crown { color: var(--accent-text); height: 22px; }
+/* View switch under the league tabs: Standings / By week. */
+.board-views { margin-top: 12px; }
+.board-views .seg-opt { height: 40px; padding: 0 14px; }
 
-.board-list { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
-.board-row {
-  display: grid;
-  grid-template-columns: 22px 18px 36px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+/* Standings: one box of rows. Each row is a button that opens that
+   player's stats panel underneath. */
+.standings {
+  margin-top: 14px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 14px;
+  overflow: hidden;
   box-shadow: var(--card-shadow);
 }
-.board-row.is-you { border-color: var(--accent-border); background: var(--you); }
-.board-row .rank { font-family: var(--font-display); font-weight: 700; font-size: 1.35rem; color: var(--dim); }
-.board-row .name { font-weight: 800; display: flex; align-items: center; gap: 6px; min-width: 0; }
-.board-row .name .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.board-row .you-tag { font-size: 0.62rem; font-weight: 800; color: var(--accent-text); letter-spacing: 0.06em; }
-.board-row .sub { color: var(--dim); font-size: 0.75rem; font-weight: 600; }
-.board-row .pts { font-family: var(--font-display); font-weight: 700; font-size: 1.75rem; text-align: right; }
-.board-row .pts small { font-size: 0.7rem; color: var(--dim); margin-left: 3px; }
-.acc-bar { height: 5px; border-radius: 3px; background: var(--line); margin-top: 6px; overflow: hidden; }
-.acc-bar > div { height: 100%; background: var(--accent); border-radius: 3px; }
-:root[data-theme="light"] .acc-bar > div { background: #9fd11a; }
+.st-grid {
+  display: grid;
+  grid-template-columns: 24px 26px minmax(0, 1fr) 40px 40px 14px;
+  column-gap: 6px;
+  align-items: center;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.st-head { height: 30px; font-size: 0.625rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.st-head span:first-child { text-align: center; }
+.st-head .r { text-align: right; }
+.st-row {
+  width: 100%;
+  height: 50px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.st-row.is-you { background: var(--you); box-shadow: inset 0 0 0 1px var(--accent-border); border-radius: 8px; }
+.st-row.is-last { background: var(--red-soft); }
+.st-rank-cell { display: flex; justify-content: center; }
+.st-rank { font-family: var(--font-display); font-weight: 700; font-size: 1.2rem; color: var(--dim); }
+.st-rank.last { color: var(--down); }
+.st-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.st-name { font-weight: 800; font-size: 0.875rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-row.is-you .st-name, .wk-names .is-you .st-name { color: var(--accent-text); }
+.st-pts, .st-back { font-family: var(--font-display); font-weight: 700; line-height: 1; text-align: right; font-variant-numeric: tabular-nums; }
+.st-pts { font-size: 1.375rem; }
+.st-back { font-size: 1.125rem; color: var(--dim); }
+.st-chev { display: flex; color: var(--dim); transition: transform 0.15s; }
+.st-row[aria-expanded="true"] .st-chev { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .st-chev { transition: none; } }
+
+/* Gold, silver and bronze for the top three: a light-to-dark sheen, a
+   bright inner rim and a darker edge, with the number pressed in. */
+.medal {
+  width: 24px; height: 24px; border-radius: 50%; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display); font-weight: 700; font-size: 14px; line-height: 1;
+  color: var(--medal-edge);
+  background: linear-gradient(145deg, var(--medal-hi) 0%, var(--medal-mid) 45%, var(--medal-lo) 100%);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45), 0 0 0 1px var(--medal-edge), 0 2px 4px rgba(0, 0, 0, 0.35);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.medal.small { width: 18px; height: 18px; font-size: 11px; }
+.medal.m1 { --medal-hi: #fff4c2; --medal-mid: #f2c94c; --medal-lo: #a87a12; --medal-edge: #7a5608; }
+.medal.m2 { --medal-hi: #ffffff; --medal-mid: #cfd6dd; --medal-lo: #8a949e; --medal-edge: #5f6872; }
+.medal.m3 { --medal-hi: #ffd9b5; --medal-mid: #d9925a; --medal-lo: #94511f; --medal-edge: #552a0b; }
+
+.st-last-label {
+  display: flex; justify-content: space-between; align-items: center;
+  height: 26px; padding: 0 12px;
+  background: var(--red-soft);
+  border-bottom: 1px solid var(--line);
+  font-size: 0.625rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--down);
+}
+.st-last-label span + span { font-size: 0.6875rem; letter-spacing: 0.02em; text-transform: none; color: var(--dim); }
+
+/* A player's stats, under their row. */
+.st-panel { padding: 6px 12px 14px; background: var(--surface2); border-bottom: 1px solid var(--line); }
+.st-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.st-tile { padding: 8px 4px; background: var(--bg); border-radius: 10px; text-align: center; }
+.st-tile .num { font-size: 1.25rem; line-height: 1.1; white-space: nowrap; }
+.st-tile .num small { font-size: 0.75rem; color: var(--dim); }
+.st-tile-label { margin-top: 3px; font-size: 0.625rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--dim); }
+.st-none { margin-top: 12px; font-size: 0.75rem; font-weight: 600; color: var(--dim); }
+.st-chart-head { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 0 8px; font-size: 0.6875rem; font-weight: 700; color: var(--dim); }
+.st-chart-head span:first-child { font-size: 0.625rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+/* Fixed-width weeks that scroll sideways (never up and down), opening on
+   the latest: the rtl box starts at its right-hand end. */
+.st-chart { overflow-x: auto; overflow-y: hidden; direction: rtl; margin: 0 -4px; padding-bottom: 6px; scrollbar-width: thin; }
+.st-bars { direction: ltr; display: grid; grid-auto-flow: column; grid-auto-columns: 26px; align-items: end; height: 76px; }
+.st-bar { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.st-bar-val { font-family: var(--font-display); font-weight: 700; font-size: 11px; line-height: 1; color: var(--dim); }
+.st-bar-fill { width: 12px; border-radius: 3px 3px 1px 1px; background: var(--ini); }
+.st-bar-wk { font-size: 9px; font-weight: 800; color: var(--dim); white-space: nowrap; }
+.st-bar.top .st-bar-val { color: var(--accent-text); }
+.st-bar.top .st-bar-fill { background: var(--accent); }
+
+/* By week: names | scrolling weeks | totals, as three tables whose rows
+   all have the same fixed height. */
+.wk-wrap {
+  display: flex;
+  margin-top: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: var(--card-shadow);
+}
+.wk-wrap table { border-collapse: separate; border-spacing: 0; }
+.wk-wrap th, .wk-wrap td { padding: 0; border-bottom: 1px solid var(--line); }
+.wk-wrap thead th {
+  height: 32px; border-bottom-color: var(--line2);
+  font-size: 0.625rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim);
+}
+.wk-wrap tbody th, .wk-wrap tbody td { height: 42px; }
+.wk-wrap tbody tr:last-child th, .wk-wrap tbody tr:last-child td { border-bottom: 0; }
+.wk-names { flex: none; width: 118px; position: relative; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--line2); }
+.wk-names th { text-align: left; font-weight: normal; }
+.wk-names thead th { padding-left: 10px; font-weight: 800; }
+.wk-names tbody th { padding-left: 8px; }
+.wk-names tr.is-you th { background: var(--you); }
+.wk-names tr.is-last th { background: var(--red-soft); }
+.wk-who { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 108px; }
+.wk-who .st-rank { width: 18px; flex: none; text-align: center; font-size: 0.875rem; }
+.wk-who .st-name { font-size: 0.8125rem; }
+.wk-scroll { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; direction: rtl; scrollbar-width: thin; }
+.wk-weeks { direction: ltr; }
+.wk-weeks th { text-align: center; letter-spacing: 0; }
+.wk-weeks td, .wk-total td {
+  text-align: center;
+  font-family: var(--font-display); font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums;
+}
+.wk-total { flex: none; width: 54px; position: relative; z-index: 1; background: var(--surface2); box-shadow: -1px 0 0 var(--line2); }
+.wk-total thead th { text-align: center; }
+.wk-total td { font-size: 1.1875rem; }
+.h-top { background: var(--accent); color: var(--on-accent); }
+.h-hi { background: var(--heat-2); }
+.h-mid { background: var(--heat-1); }
+.h-lo, .h-none { color: var(--dim); }
+.wk-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 12px; font-size: 0.75rem; font-weight: 700; color: var(--dim); }
+.wk-legend span { display: flex; align-items: center; gap: 6px; }
+.wk-legend i { width: 14px; height: 14px; border-radius: 4px; }
+.wk-legend i.h-lo { box-shadow: inset 0 0 0 1px var(--line2); }
+.wk-legend i.h-mid { box-shadow: inset 0 0 0 1px var(--line2); }
 
 .move { font-size: 0.7rem; font-weight: 800; white-space: nowrap; }
 .move.up { color: var(--up); }

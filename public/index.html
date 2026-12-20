@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-06a">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-20b">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -66,6 +66,14 @@
           <button class="league-tab" data-scope="NCAAF">NCAAF</button>
           <button class="league-tab" data-scope="NCAAB">NCAAB</button>
         </div>
+      </div>
+      <div class="seg board-views" id="boardViews" role="group" aria-label="Leaderboard view">
+        <button type="button" class="seg-opt" data-view="standings" aria-pressed="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Standings
+        </button>
+        <button type="button" class="seg-opt" data-view="weekly" aria-pressed="false">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>By week
+        </button>
       </div>
       <div id="boardList"></div>
     </div>
@@ -1215,65 +1223,204 @@
         </div>`;
     }
 
-    function podiumSpotHtml(row, place) {
-      const first = place === 1;
-      const blockH = { 1: 140, 2: 104, 3: 84 }[place];
-      const numSize = { 1: 58, 2: 44, 3: 38 }[place];
-      const isYou = me && row.user_id === me.id;
+    // --- Leaderboard: standings (the default) or points by week ---
+    // The view sticks per device. In the standings, tapping a player's row
+    // opens their stats underneath it, one at a time.
+    const BOARD_VIEW_KEY = 'pickem.boardView';
+    let boardView = 'standings';
+    try { if (localStorage.getItem(BOARD_VIEW_KEY) === 'weekly') boardView = 'weekly'; } catch (e) { /* storage off */ }
+    let boardData = null; // the last /api/leaderboard answer, so switching views doesn't refetch
+    let boardSeq = 0;
+
+    function syncBoardViews() {
+      document.querySelectorAll('#boardViews .seg-opt').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === boardView)));
+    }
+    syncBoardViews();
+    document.querySelectorAll('#boardViews .seg-opt').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        boardView = btn.dataset.view;
+        try { localStorage.setItem(BOARD_VIEW_KEY, boardView); } catch (e) { /* storage off */ }
+        syncBoardViews();
+        if (boardData) renderBoard();
+      });
+    });
+
+    const ICON_CHEV =
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    const ordinal = (n) => {
+      const t = n % 100;
+      return `${n}${t >= 11 && t <= 13 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'}`;
+    };
+
+    // Who stands out: medals for the top three once anything's graded, and
+    // a "Last place" section for whoever's tied on the lowest total — only
+    // with four or more players, and not when everyone's level.
+    function boardMarks(rows) {
+      const graded = rows.some((r) => r.graded_picks > 0);
+      const marks = { medals: graded, lastFrom: -1, gap: 0 };
+      if (!graded || rows.length < 4) return marks;
+      const min = rows[rows.length - 1].total_points;
+      if (rows[0].total_points === min) return marks;
+      let i = rows.length - 1;
+      while (i > 3 && rows[i - 1].total_points === min) i -= 1;
+      marks.lastFrom = i;
+      marks.gap = rows[i - 1].total_points - min;
+      return marks;
+    }
+    const isLast = (marks, i) => marks.lastFrom >= 0 && i >= marks.lastFrom;
+
+    function rankHtml(marks, i, small) {
+      if (marks.medals && i < 3) return `<span class="medal m${i + 1}${small ? ' small' : ''}" role="img" aria-label="${ordinal(i + 1)} place">${i + 1}</span>`;
+      return `<span class="st-rank${isLast(marks, i) ? ' last' : ''}">${i + 1}</span>`;
+    }
+
+    // Each week's top score, for "won the week" and the heat shading.
+    function weekTops(data) {
+      return data.weeks.map((_, i) => Math.max(0, ...data.leaderboard.map((r) => (r.by_week[i] == null ? 0 : r.by_week[i]))));
+    }
+
+    function weekTitle(w) {
+      return boardScope === 'overall' ? `Week ${w.week}` : weekShort(boardScope, w.season_year, w.week);
+    }
+
+    function statsPanelHtml(r, data, tops) {
+      const weeks = data.weeks;
+      const played = r.by_week.map((v, i) => ({ v, i })).filter((x) => x.v != null);
+      let best = null;
+      for (const x of played) if (!best || x.v > best.v) best = x;
+      const won = played.filter((x) => x.v > 0 && x.v === tops[x.i]).length;
+      const tile = (v, label) => `<div class="st-tile"><div class="num">${v}</div><div class="st-tile-label">${label}</div></div>`;
+      const tiles =
+        tile(`${r.correct_picks}–${r.graded_picks - r.correct_picks}`, 'Record') +
+        tile(r.graded_picks ? `${Math.round((r.correct_picks * 100) / r.graded_picks)}%` : '—', 'Correct') +
+        tile(best ? `${best.v}<small> W${weeks[best.i].week}</small>` : '—', 'Best week') +
+        tile(won, 'Weeks won');
+      if (!played.length) {
+        return `<div class="st-tiles">${tiles}</div><div class="st-none">No graded weeks yet this season.</div>`;
+      }
+      const scale = Math.max(1, ...tops);
+      const bars = weeks
+        .map((w, i) => {
+          const v = r.by_week[i];
+          const top = v != null && v > 0 && v === tops[i];
+          const h = v == null ? 0 : Math.max(2, Math.round((v / scale) * 40));
+          return `<div class="st-bar${top ? ' top' : ''}" title="${escapeHtml(weekTitle(w))}: ${v == null ? 'no picks' : `${v} pts`}">
+              <span class="st-bar-val">${v == null ? '–' : v}</span><span class="st-bar-fill" style="height:${h}px"></span><span class="st-bar-wk">W${w.week}</span>
+            </div>`;
+        })
+        .join('');
+      const avg = played.reduce((s, x) => s + x.v, 0) / played.length;
       return `
-        <div class="podium-spot${first ? ' first' : ''}">
-          ${first ? `<div class="podium-crown">${ICON_CROWN(22)}</div>` : ''}
-          ${avatarHtml(row, first ? 60 : 48)}
-          <div class="podium-name">${escapeHtml(row.username)}${isYou ? ' <span class="you-tag" style="font-size:0.62rem;color:var(--accent-text)">YOU</span>' : ''}</div>
-          <div class="podium-tags">${moveHtml(row.movement)}${streakHtml(row.streak)}</div>
-          <div class="podium-block" style="height:${blockH}px">
-            <div class="num" style="font-size:${numSize}px">${place}</div>
-            <small>${row.total_points} pts · ${row.correct_picks}/${row.graded_picks}</small>
+        <div class="st-tiles">${tiles}</div>
+        <div class="st-chart-head"><span>Points by week</span><span>${avg.toFixed(1)} a week</span></div>
+        <div class="st-chart"><div class="st-bars" style="width:${weeks.length * 26}px">${bars}</div></div>`;
+    }
+
+    function standingsHtml(data) {
+      const rows = data.leaderboard;
+      const marks = boardMarks(rows);
+      const tops = weekTops(data);
+      const lead = rows[0].total_points;
+      let html = `<div class="standings">
+        <div class="st-grid st-head"><span>#</span><span></span><span>Player</span><span class="r">Pts</span><span class="r">Back</span><span></span></div>`;
+      rows.forEach((r, i) => {
+        if (i === marks.lastFrom) {
+          html += `<div class="st-last-label"><span>Last place</span><span>${marks.gap} back of ${ordinal(i)}</span></div>`;
+        }
+        const you = me && r.user_id === me.id;
+        const cls = `st-grid st-row${you ? ' is-you' : ''}${isLast(marks, i) ? ' is-last' : ''}`;
+        html += `
+          <button type="button" class="${cls}" data-user="${r.user_id}" aria-expanded="false" aria-controls="stp-${r.user_id}">
+            <span class="st-rank-cell">${rankHtml(marks, i)}</span>
+            ${moveHtml(r.movement)}
+            <span class="st-who">${avatarHtml(r, 26)}<span class="st-name">${escapeHtml(r.username)}</span>${streakHtml(r.streak)}</span>
+            <span class="st-pts">${r.total_points}</span>
+            <span class="st-back">${r.total_points === lead ? '—' : lead - r.total_points}</span>
+            <span class="st-chev">${ICON_CHEV}</span>
+          </button>
+          <div class="st-panel${isLast(marks, i) ? ' is-last' : ''}" id="stp-${r.user_id}" hidden>${statsPanelHtml(r, data, tops)}</div>`;
+      });
+      return `${html}</div>`;
+    }
+
+    // Points by week: names on the left and totals on the right stay put
+    // while the weeks between them scroll sideways, opening on the latest.
+    // Three side-by-side tables with fixed row heights, so they line up
+    // without sticky cells (which some phones draw wrong while scrolling).
+    function weeklyHtml(data) {
+      const rows = data.leaderboard;
+      if (!data.weeks.length) return '<div class="empty" style="margin-top:14px">No graded weeks yet this season.</div>';
+      const marks = boardMarks(rows);
+      const tops = weekTops(data);
+      const heat = (v, i) => {
+        if (v == null) return 'h-none';
+        if (v > 0 && v === tops[i]) return 'h-top';
+        if (v >= tops[i] * 0.8) return 'h-hi';
+        if (v >= tops[i] * 0.6) return 'h-mid';
+        return 'h-lo';
+      };
+      const rowCls = (r, i) => `${me && r.user_id === me.id ? 'is-you' : ''}${isLast(marks, i) ? ' is-last' : ''}`;
+      const names = rows
+        .map((r, i) => `<tr class="${rowCls(r, i)}"><th scope="row"><div class="wk-who">${rankHtml(marks, i, true)}${avatarHtml(r, 22)}<span class="st-name">${escapeHtml(r.username)}</span></div></th></tr>`)
+        .join('');
+      const head = data.weeks.map((w) => `<th scope="col" title="${escapeHtml(weekTitle(w))}">W${w.week}</th>`).join('');
+      const body = rows
+        .map((r, ri) => `<tr class="${rowCls(r, ri)}">${r.by_week.map((v, i) => `<td class="${heat(v, i)}">${v == null ? '–' : v}</td>`).join('')}</tr>`)
+        .join('');
+      const totals = rows.map((r, i) => `<tr class="${rowCls(r, i)}"><td>${r.total_points}</td></tr>`).join('');
+      return `
+        <div class="wk-wrap">
+          <table class="wk-names"><thead><tr><th scope="col">Player</th></tr></thead><tbody>${names}</tbody></table>
+          <div class="wk-scroll">
+            <table class="wk-weeks" aria-label="Points by week, players in the same order as the list beside it" style="width:${data.weeks.length * 36}px">
+              <thead><tr>${head}</tr></thead><tbody>${body}</tbody>
+            </table>
           </div>
+          <table class="wk-total"><thead><tr><th scope="col">Total</th></tr></thead><tbody>${totals}</tbody></table>
+        </div>
+        <div class="wk-legend">
+          <span><i class="h-top"></i>Won the week</span><span><i class="h-hi"></i>80%+ of the top score</span>
+          <span><i class="h-mid"></i>60–79%</span><span><i class="h-lo"></i>Under 60%</span>
         </div>`;
     }
 
-    function boardRowHtml(row, rank) {
-      const isYou = me && row.user_id === me.id;
-      const pct = row.graded_picks ? Math.round((row.correct_picks * 100) / row.graded_picks) : 0;
-      return `
-        <div class="board-row${isYou ? ' is-you' : ''}">
-          <div class="rank">${rank}</div>
-          ${moveHtml(row.movement)}
-          ${avatarHtml(row, 36)}
-          <div style="min-width:0">
-            <div class="name"><span class="who">${escapeHtml(row.username)}</span>${isYou ? '<span class="you-tag">YOU</span>' : ''}${streakHtml(row.streak)}</div>
-            <div class="sub">${row.correct_picks}/${row.graded_picks} correct · ${pct}%</div>
-            <div class="acc-bar"><div style="width:${pct}%"></div></div>
-          </div>
-          <div class="pts">${row.total_points}<small>pts</small></div>
-        </div>`;
+    function renderBoard() {
+      const boardList = document.getElementById('boardList');
+      const { leaderboard, weekly_winner } = boardData;
+      if (leaderboard.length === 0) {
+        boardList.innerHTML = '<div class="empty" style="margin-top:14px">No players yet.</div>';
+        return;
+      }
+      boardList.innerHTML = winnerCardHtml(weekly_winner) + (boardView === 'weekly' ? weeklyHtml(boardData) : standingsHtml(boardData));
     }
+
+    // One stats panel open at a time; tapping the open row closes it.
+    document.getElementById('boardList').addEventListener('click', (e) => {
+      const row = e.target.closest('.st-row');
+      if (!row) return;
+      const opening = row.getAttribute('aria-expanded') !== 'true';
+      document.querySelectorAll('#boardList .st-row[aria-expanded="true"]').forEach((r) => {
+        r.setAttribute('aria-expanded', 'false');
+        document.getElementById(r.getAttribute('aria-controls')).hidden = true;
+      });
+      if (opening) {
+        row.setAttribute('aria-expanded', 'true');
+        document.getElementById(row.getAttribute('aria-controls')).hidden = false;
+      }
+    });
 
     async function loadBoard() {
+      const seq = ++boardSeq;
       const boardList = document.getElementById('boardList');
       boardList.innerHTML = '<div class="empty" style="margin-top:14px">Loading…</div>';
       const qs = boardScope === 'overall' ? '' : `?league=${boardScope}`;
       try {
-        const { leaderboard, weekly_winner } = await api.get(`/api/leaderboard${qs}`);
-        if (leaderboard.length === 0) {
-          boardList.innerHTML = '<div class="empty" style="margin-top:14px">No players yet.</div>';
-          return;
-        }
-        // A podium only makes sense once there are three players and
-        // something has actually been graded.
-        const anyGraded = leaderboard.some((r) => r.graded_picks > 0);
-        const podium = anyGraded && leaderboard.length >= 3;
-        let html = winnerCardHtml(weekly_winner);
-        if (podium) {
-          html += `<div class="podium">${podiumSpotHtml(leaderboard[1], 2)}${podiumSpotHtml(leaderboard[0], 1)}${podiumSpotHtml(leaderboard[2], 3)}</div>`;
-        }
-        const rest = podium ? leaderboard.slice(3) : leaderboard;
-        if (rest.length) {
-          html += `<div class="board-list">${rest.map((r, i) => boardRowHtml(r, i + 1 + (podium ? 3 : 0))).join('')}</div>`;
-        }
-        boardList.innerHTML = html;
+        const data = await api.get(`/api/leaderboard${qs}`);
+        if (seq !== boardSeq) return; // a newer scope took over
+        boardData = data;
+        renderBoard();
       } catch (err) {
+        if (seq !== boardSeq) return;
         boardList.innerHTML = `<div class="error-msg" style="margin-top:14px">${escapeHtml(err.message)}</div>`;
       }
     }

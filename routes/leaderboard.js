@@ -54,7 +54,9 @@ function tally(items) {
 //   streak    - { type: 'hot'|'cold', count } for 3+ straight right/wrong
 //   movement  - places gained (+) or lost (-) since before the latest
 //               graded week in each league; null when there's no prior week
-// plus a top-level weekly_winner for the most recently completed week.
+//   by_week   - this season's points per week, lined up with `weeks`
+// plus top-level `weeks` (see weeklyPoints) and weekly_winner for the most
+// recently completed week.
 router.get('/', requireAuth, (req, res) => {
   const { league, week, year } = req.query;
 
@@ -166,14 +168,76 @@ router.get('/', requireAuth, (req, res) => {
     });
   }
 
+  const { weeks, byUser: pointsByWeek } = weeklyPoints(items, league);
+
   const leaderboard = rows.map((r) => ({
     ...r,
     streak: streakFor(r.user_id),
     movement: movement.has(r.user_id) ? movement.get(r.user_id) : null,
+    by_week: pointsByWeek.get(r.user_id) || weeks.map(() => null),
   }));
 
-  res.json({ leaderboard, weekly_winner: weeklyWinner({ league, year }) });
+  res.json({ leaderboard, weeks, weekly_winner: weeklyWinner({ league, year }) });
 });
+
+// Overall's weeks are calendar weeks, since the leagues' own week numbers
+// don't line up (NFL week 15 can be NCAAB week 7). A calendar week runs from
+// Tuesday 10:00 UTC (early Tuesday morning in US time) to the next, so a
+// Monday night game stays with its weekend. WEEK_ORIGIN is any such Tuesday.
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const WEEK_ORIGIN = Date.UTC(2026, 0, 6, 10);
+const calendarWeek = (ms) => Math.floor((ms - WEEK_ORIGIN) / WEEK_MS);
+
+// Points per player per week, for the leaderboard's "By week" view and each
+// player's stats. Only the current season counts: each league's latest
+// season_year among the graded picks. With a league, its own week numbers;
+// for Overall, calendar weeks numbered from the one holding the earliest
+// league's week 1. Returns weeks ([{ week, season_year? }], oldest first)
+// and byUser: user_id -> points per week, lined up with weeks (null = no
+// graded picks that week).
+function weeklyPoints(items, league) {
+  const season = new Map();
+  for (const it of items) {
+    if (!season.has(it.league) || it.season_year > season.get(it.league)) season.set(it.league, it.season_year);
+  }
+  const inSeason = items.filter((it) => it.season_year === season.get(it.league));
+  if (inSeason.length === 0) return { weeks: [], byUser: new Map() };
+
+  let weekOf;
+  if (league) {
+    weekOf = (it) => it.week;
+  } else {
+    let start = Infinity;
+    for (const [lg, yr] of season) {
+      const first = db
+        .prepare('SELECT MIN(start_time) AS t FROM games WHERE league = ? AND season_year = ? AND week = 1')
+        .get(lg, yr);
+      let ms = first && first.t ? toMs(first.t) : 0;
+      if (!ms) {
+        // No week 1 on file: fall back to the league's first graded pick.
+        for (const it of inSeason) if (it.league === lg && it.ms && (!ms || it.ms < ms)) ms = it.ms;
+      }
+      if (ms && ms < start) start = ms;
+    }
+    const base = calendarWeek(start);
+    weekOf = (it) => Math.max(1, calendarWeek(it.ms) - base + 1);
+  }
+
+  const nums = [...new Set(inSeason.map(weekOf))].sort((a, b) => a - b);
+  const weeks = nums.map((week) => (league ? { week, season_year: season.get(league) } : { week }));
+  const col = new Map(nums.map((n, i) => [n, i]));
+  const byUser = new Map();
+  for (const it of inSeason) {
+    let pts = byUser.get(it.user_id);
+    if (!pts) {
+      pts = nums.map(() => null);
+      byUser.set(it.user_id, pts);
+    }
+    const i = col.get(weekOf(it));
+    pts[i] = (pts[i] || 0) + (it.is_correct === 1 ? it.points : 0);
+  }
+  return { weeks, byUser };
+}
 
 // The most recently completed week (every included game final) in scope,
 // and whoever scored the most points in it — games plus props. Same
