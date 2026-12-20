@@ -15,8 +15,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-06a">
-<link rel="stylesheet" href="/css/admin-improvements.css?v=2026-11-28b">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-20d">
+<link rel="stylesheet" href="/css/admin-improvements.css?v=2026-12-20k">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -35,33 +35,65 @@
   </div>
 
   <div class="wrap">
-    <h2 style="margin:26px 0 18px">Admin Panel</h2>
-
-    <div class="tabbar" id="adminSubtabs">
-      <button class="league-tab active" data-admin-tab="picks">Games</button>
-      <button class="league-tab" data-admin-tab="manage">Manage Picks</button>
-      <button class="league-tab" data-admin-tab="players">Players</button>
+    <!-- Admin home, the default view (no #hash): the league, this week's
+         slate, and a row per section. Filled in by loadHome(). -->
+    <div id="adminHome">
+      <h2 class="admin-home-title">Admin</h2>
+      <div class="seg full admin-leagues" id="homeLeagues" role="group" aria-label="League">
+        <button type="button" class="seg-opt" data-league="NFL" aria-pressed="true">NFL</button>
+        <button type="button" class="seg-opt" data-league="NCAAF" aria-pressed="false">NCAAF</button>
+        <button type="button" class="seg-opt" data-league="NCAAB" aria-pressed="false">NCAAB</button>
+      </div>
+      <div class="card home-week" id="homeWeek">
+        <div class="home-week-top">
+          <span class="home-eyebrow">This week</span>
+          <span id="homeStatus"></span>
+        </div>
+        <div class="home-week-title" id="homeWeekTitle"></div>
+        <div class="home-week-sub" id="homeWeekSub"></div>
+        <div class="home-week-actions">
+          <button type="button" class="btn" id="homeQuickBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg> Quick-slate</button>
+          <a class="btn secondary" href="#slate">Open slate</a>
+        </div>
+      </div>
+      <nav class="home-tiles" aria-label="Admin sections">
+        <a class="home-tile" href="#slate"><span class="home-tile-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><span class="home-tile-main"><span class="home-tile-t">Slate</span><span class="home-tile-d" id="tileSlate">Games, spread picks and props</span></span><svg class="home-tile-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
+        <a class="home-tile" href="#auto"><span class="home-tile-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/><path d="M12 8v4l3 2"/></svg></span><span class="home-tile-main"><span class="home-tile-t">Auto-slate</span><span class="home-tile-d" id="tileAuto">Sets the slate every week</span></span><svg class="home-tile-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
+        <a class="home-tile" href="#manage"><span class="home-tile-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg></span><span class="home-tile-main"><span class="home-tile-t">Manage picks</span><span class="home-tile-d">Fix any player’s pick, graded or not</span></span><svg class="home-tile-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
+        <a class="home-tile" href="#players"><span class="home-tile-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.5 3.3-5.5 6.5-5.5s5.9 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17.5 14.5c2.2.3 3.6 1.9 4 4.5"/></svg></span><span class="home-tile-main"><span class="home-tile-t">Players</span><span class="home-tile-d" id="tilePlayers">Reset PINs, admins</span></span><svg class="home-tile-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
+      </nav>
     </div>
 
-    <div class="tabbar" id="leagueTabbar">
-      <button class="league-tab active" data-league="NFL">NFL</button>
-      <button class="league-tab" data-league="NCAAF">NCAAF</button>
-      <button class="league-tab" data-league="NCAAB">NCAAB</button>
-      <div class="week-nav">
-        <button id="weekDown">‹</button>
-        <span id="weekLabel">Week 1</span>
-        <button id="weekUp">›</button>
+    <!-- Section pages (#slate, #auto, #manage, #players) share this head: a
+         link back to Admin, the title and, on Slate and Manage picks, the week. -->
+    <div id="adminPageHead" class="admin-page-head" hidden>
+      <div class="admin-page-top">
+        <a href="#" class="admin-back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg> Admin</a>
+      </div>
+      <div class="admin-page-title-row">
+        <span id="pageLeagueLogo" class="admin-page-logo"></span>
+        <div class="admin-page-titles">
+          <span id="pageLeague" class="admin-page-league"></span>
+          <h2 id="pageTitle"></h2>
+        </div>
+        <div class="week-nav" id="weekNav">
+          <button id="weekDown" aria-label="Previous week">‹</button>
+          <span id="weekLabel">Week 1</span>
+          <button id="weekUp" aria-label="Next week">›</button>
+        </div>
       </div>
     </div>
 
     <div id="adminTabPicks" class="admin-tab-panel">
-      <h2 style="margin:20px 0 4px">Build the week</h2>
-      <div style="color:var(--chalk-dim);font-size:0.85rem;margin-bottom:12px">
-        Tap a game to make it a straight pick, a spread pick or both, and set what each is worth.
-        Changes to games save together when you tap <strong>Save slate</strong>; props save from their
-        own sheet. <span class="pill ranked">Top 25</span> and
-        <span class="pill close">Close game</span> (spread of 3 or fewer) flag notable matchups.
+      <div class="quick-slate-wrap">
+      <button type="button" class="quick-slate-btn" id="quickSlateBtn">
+        <span class="quick-slate-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span>
+        <span class="quick-slate-main"><span class="quick-slate-t">Quick-slate</span><span class="quick-slate-d">Pick this week’s games from your slate rules</span></span>
+      </button>
+      <!-- Jumps to the Slate rules on the Auto-slate page, which Quick-slate uses. -->
+      <a href="#auto" class="quick-slate-rules" id="editRulesLink">Edit rules</a>
       </div>
+      <div id="autoSlateBanner"></div>
       <div class="week-summary" id="weekSummary"></div>
       <div id="adminMsg"></div>
 
@@ -96,7 +128,7 @@
     </div>
 
     <div id="adminTabManage" class="admin-tab-panel" style="display:none">
-      <div class="section-label" style="margin-top:20px">Manage picks — <span id="managePicksLabel">NFL Week 1</span></div>
+      <span id="managePicksLabel" hidden></span>
       <div style="color:var(--chalk-dim);font-size:0.85rem;margin-bottom:14px">
         Set or correct any player's pick on a saved game or prop — including ones that have already
         locked or been graded. Editing a graded pick re-grades it immediately.
@@ -105,8 +137,12 @@
       <div id="managePicksList"></div>
     </div>
 
+    <!-- Built by /js/auto-slate.js. -->
+    <div id="adminTabAuto" class="admin-tab-panel" style="display:none">
+      <div id="autoSlate"></div>
+    </div>
+
     <div id="adminTabPlayers" class="admin-tab-panel" style="display:none">
-      <div class="section-label" style="margin-top:20px">Players</div>
       <div id="playersList"></div>
     </div>
   </div>
@@ -124,18 +160,42 @@
        so the admin can't lose game selections or pick corrections by
        navigating away without noticing. Both hidden by default; stacked so
        they can be visible at the same time without overlapping. -->
-  <div class="floating-bars-stack">
-    <div id="floatingSaveBar" class="floating-save-bar" style="display:none">
-      <span class="floating-save-text" id="saveBarCounts"></span>
-      <button class="btn" id="floatingSaveBtn" style="width:auto; padding-left:26px; padding-right:26px">Save slate</button>
+  <!-- Slate page only: what Save slate will save, floating at the bottom
+       like the players' Lock in bar. Clear throws the changes away. -->
+  <div id="floatingSaveBar" class="floating-save-bar edge-bar" style="display:none">
+    <div class="lock-copy">
+      <div class="lock-title">Slate not saved</div>
+      <div class="lock-sub" id="saveBarCounts"></div>
     </div>
-    <div id="manageEditsBar" class="floating-save-bar" style="display:none">
-      <span class="floating-save-text">You have unsaved edits</span>
-      <button class="btn" id="manageEditsBtn" style="width:auto">Save edits</button>
+    <div class="edge-bar-actions">
+      <button type="button" class="btn edge-bar-secondary" id="clearSlateBtn">Clear</button>
+      <button type="button" class="btn" id="floatingSaveBtn">Save slate</button>
     </div>
   </div>
 
-  <script src="/js/api.js?v=2026-12-15"></script>
+  <div id="autoSaveBar" class="floating-save-bar edge-bar" style="display:none">
+    <div class="lock-copy">
+      <div class="lock-title">Settings not saved</div>
+      <div class="lock-sub" id="autoSaveText"></div>
+    </div>
+    <div class="edge-bar-actions">
+      <button type="button" class="btn edge-bar-secondary" id="autoDiscardBtn">Discard</button>
+      <button type="button" class="btn" id="autoSaveBtn">Save</button>
+    </div>
+  </div>
+
+  <div id="manageEditsBar" class="floating-save-bar edge-bar" style="display:none">
+    <div class="lock-copy">
+      <div class="lock-title">Pick edits not saved</div>
+      <div class="lock-sub" id="manageEditsText"></div>
+    </div>
+    <div class="edge-bar-actions">
+      <button type="button" class="btn edge-bar-secondary" id="manageDiscardBtn">Discard</button>
+      <button type="button" class="btn" id="manageEditsBtn">Save edits</button>
+    </div>
+  </div>
+
+  <script src="/js/api.js?v=2026-12-20a"></script>
   <script>
     let league = 'NFL';
     // Per-league season year — basketball's 2026 season runs into March
@@ -179,8 +239,15 @@
     // espn_event_id -> { on, homeLine, points }. on: false removes the saved one.
     let pendingSpreads = new Map();
 
+    // Yes/no props Quick-slate or the auto-slate staged, also saved by Save
+    // slate: [{ question, points }]. They lock at the slate's first kickoff.
+    let pendingProps = [];
+    // The "Wait for me" auto-slate run filling in this week, if any. Saving
+    // the slate marks it posted.
+    let autoRunId = null;
+
     function hasUnsavedSelectionChanges() {
-      return pendingSpreads.size > 0 || fetchedGames.some(straightUnsaved);
+      return pendingSpreads.size > 0 || pendingProps.length > 0 || fetchedGames.some(straightUnsaved);
     }
 
     // Whole number 1-100, or null if the input isn't one.
@@ -221,11 +288,22 @@
     }
 
     function updateFloatingSaveBar() {
-      document.getElementById('floatingSaveBar').style.display = hasUnsavedSelectionChanges() ? 'flex' : 'none';
+      const show = adminView === 'slate' && hasUnsavedSelectionChanges();
+      document.getElementById('floatingSaveBar').style.display = show ? 'flex' : 'none';
+      updateBarSpace();
     }
 
     function updateManageEditsBar() {
-      document.getElementById('manageEditsBar').style.display = pendingAdminEdits.size > 0 ? 'flex' : 'none';
+      const n = pendingAdminEdits.size;
+      const show = adminView === 'manage' && n > 0;
+      document.getElementById('manageEditsBar').style.display = show ? 'flex' : 'none';
+      document.getElementById('manageEditsText').textContent = `${n} pick${n === 1 ? '' : 's'} changed`;
+      updateBarSpace();
+    }
+    // Room at the bottom of the page for whichever bar is showing.
+    function updateBarSpace() {
+      const any = [...document.querySelectorAll('.edge-bar')].some((b) => b.style.display !== 'none');
+      document.body.classList.toggle('has-edge-bar', any);
     }
 
     window.addEventListener('beforeunload', (e) => {
@@ -282,6 +360,7 @@
       }
       currentUser = user;
       await weeksReady;
+      adminReady = true;
       loadPlayers();
       refreshAdminView();
     }
@@ -332,16 +411,19 @@
       if (proceed) {
         pendingAdminEdits.clear();
         pendingSpreads.clear();
+        pendingProps = [];
+        autoRunId = null;
         updateManageEditsBar();
       }
       return proceed;
     }
 
-    document.querySelectorAll('#leagueTabbar .league-tab').forEach((btn) => {
+    // League switch, on Admin home. Every section follows it.
+    document.querySelectorAll('#homeLeagues [data-league]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (btn.dataset.league === league) return;
         if (!confirmDiscardUnsavedSelection()) return;
-        document.querySelectorAll('#leagueTabbar .league-tab').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
+        document.querySelectorAll('#homeLeagues [data-league]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
         weekByLeague[league] = week; // remember where this league was left
         league = btn.dataset.league;
         document.getElementById('filterSearch').value = ''; // team names don't carry across leagues
@@ -352,25 +434,68 @@
       });
     });
 
-    // --- Admin subtabs (Picks / Props / Manage Picks / Players) ---
-    // Pure display toggling — fetchedGames/pendingAdminEdits/selectionBaseline
-    // stay live in memory regardless of which panel is visible, so the
-    // floating save/edit bars (fixed-position, driven by that same state)
-    // keep working untouched no matter which subtab is active.
-    function showAdminTab(which) {
-      document.getElementById('adminTabPicks').style.display = which === 'picks' ? '' : 'none';
-      document.getElementById('adminTabManage').style.display = which === 'manage' ? '' : 'none';
-      document.getElementById('adminTabPlayers').style.display = which === 'players' ? '' : 'none';
-      // Players isn't scoped to a league/week, so the league/week tabbar is
-      // irrelevant there — hide it along with the rest.
-      document.getElementById('leagueTabbar').style.display = which === 'players' ? 'none' : '';
-      document.querySelectorAll('#adminSubtabs .league-tab').forEach((b) => {
-        b.classList.toggle('active', b.dataset.adminTab === which);
-      });
+    // --- Views: Admin home, and a page per section (#slate, #auto,
+    // #manage, #players), so the phone's back button goes back to home.
+    // Pure display: unsaved changes stay in memory across views, and the
+    // floating save bars keep working wherever the admin is.
+    const VIEWS = {
+      slate: { panel: 'adminTabPicks', title: 'Slate', week: true },
+      auto: { panel: 'adminTabAuto', title: 'Auto-slate' },
+      manage: { panel: 'adminTabManage', title: 'Manage picks', week: true },
+      players: { panel: 'adminTabPlayers', title: 'Players', noLeague: true },
+    };
+    let adminView = 'home';
+    let adminReady = false; // set once init() has the user and the current weeks
+    function showView(which) {
+      const v = VIEWS[which] ? which : 'home';
+      adminView = v;
+      document.getElementById('adminHome').hidden = v !== 'home';
+      document.getElementById('adminPageHead').hidden = v === 'home';
+      for (const [k, def] of Object.entries(VIEWS)) document.getElementById(def.panel).style.display = k === v ? '' : 'none';
+      if (v !== 'home') {
+        document.getElementById('pageTitle').textContent = VIEWS[v].title;
+        document.getElementById('weekNav').style.display = VIEWS[v].week ? '' : 'none';
+      }
+      setPageLeague();
+      window.scrollTo(0, 0);
+      updateFloatingSaveBar();
+      updateManageEditsBar();
+      if (typeof autoSlateUi !== 'undefined') autoSlateUi.updateSaveBar();
+      if (!adminReady) return;
+      if (v === 'home') loadHome();
+      if (v === 'auto') autoSlateUi.show();
+      if (v === 'slate') maybeApplyAutoSlate();
     }
-    document.querySelectorAll('#adminSubtabs .league-tab').forEach((btn) => {
-      btn.addEventListener('click', () => showAdminTab(btn.dataset.adminTab));
+    // Leaving the Slate page clears its unsaved changes, once the admin says so.
+    let restoringHash = false;
+    // The section page's league: its logo and name above the title.
+    function setPageLeague() {
+      const show = !!VIEWS[adminView] && !VIEWS[adminView].noLeague;
+      document.getElementById('pageLeagueLogo').innerHTML = show ? leagueLogoHtml(league, 40) : '';
+      document.getElementById('pageLeagueLogo').hidden = !show;
+      document.getElementById('pageLeague').textContent = show ? league : '';
+    }
+    addLeagueLogos(document.getElementById('homeLeagues'), 22);
+
+    window.addEventListener('hashchange', () => {
+      if (restoringHash) { restoringHash = false; return; }
+      const next = location.hash.slice(1);
+      const leaving = {
+        slate: [hasUnsavedSelectionChanges, 'You haven’t saved this slate. Leave and clear it?', clearSlateChanges],
+        manage: [() => pendingAdminEdits.size > 0, 'You haven’t saved your pick edits. Leave and throw them away?', discardManageEdits],
+        auto: [() => autoSlateUi.dirty(), 'You haven’t saved your Auto-slate settings. Leave and throw them away?', () => autoSlateUi.discard()],
+      }[adminView];
+      if (leaving && next !== adminView && leaving[0]()) {
+        if (!confirm(leaving[1])) {
+          restoringHash = true;
+          location.hash = adminView;
+          return;
+        }
+        leaving[2]();
+      }
+      showView(next);
     });
+
     document.getElementById('weekUp').addEventListener('click', () => {
       if (!confirmDiscardUnsavedSelection()) return;
       week++; weekLabel(); refreshAdminView();
@@ -389,12 +514,19 @@
     // Pulls everything relevant to the current league/week: the ESPN slate
     // (for building/adjusting the challenge), the already-saved games (for
     // managing picks), and prop questions.
+    let slateLoaded = Promise.resolve();
     function refreshAdminView() {
       closeSheet();
       pendingSpreads.clear();
-      fetchGames();
+      pendingProps = [];
+      autoRunId = null;
+      renderAutoBanner();
+      setPageLeague();
+      slateLoaded = Promise.all([fetchGames(), loadAdminProps({ syncManage: false })]);
       loadManagePicks();
-      loadAdminProps({ syncManage: false });
+      if (adminView === 'home') loadHome();
+      if (adminView === 'auto' && typeof autoSlateUi !== 'undefined') autoSlateUi.show();
+      if (adminView === 'slate') maybeApplyAutoSlate();
     }
 
     // --- Props, spread picks and the game/prop sheet (Games tab) ---
@@ -449,11 +581,29 @@
       const list = document.getElementById('adminPropsList');
       const props = yesNoProps();
       renderWeekSummary();
-      if (props.length === 0) {
+      const staged = pendingProps.map((p, i) => {
+        const row = document.createElement('div');
+        row.className = 'slate-row staged-prop';
+        row.innerHTML = `
+          <span class="slate-main">
+            <span class="slate-title">${escapeHtml(p.question)}</span>
+            <span class="slate-sub">Locks at the first kickoff</span>
+          </span>
+          <span class="slate-tags"><span class="pill prop">Prop · ${p.points} pt${p.points === 1 ? '' : 's'}</span><span class="pill unsaved">Unsaved</span></span>
+          <button type="button" class="linkish staged-remove" aria-label="Don't add this prop">Remove</button>`;
+        row.querySelector('button').addEventListener('click', () => {
+          pendingProps.splice(i, 1);
+          renderAdminPropsList();
+          updateCount();
+          updateFloatingSaveBar();
+        });
+        return row;
+      });
+      if (props.length === 0 && staged.length === 0) {
         list.innerHTML = '<div class="empty slim">No prop questions this week.</div>';
         return;
       }
-      list.replaceChildren(...props.map((p) => {
+      list.replaceChildren(...staged, ...props.map((p) => {
         const row = document.createElement('button');
         row.type = 'button';
         row.className = 'slate-row';
@@ -694,7 +844,7 @@
       const foot = document.createElement('div');
       foot.className = 'sheet-foot';
       foot.appendChild(manage
-        ? actionButton('Manage picks →', () => { closeSheet(); showAdminTab('manage'); }, 'linkish')
+        ? actionButton('Manage picks →', () => { closeSheet(); location.hash = 'manage'; }, 'linkish')
         : document.createElement('span'));
       foot.appendChild(actionButton(label, onDone, 'btn'));
       return foot;
@@ -1112,9 +1262,12 @@
     function updateCount() {
       const straight = fetchedGames.filter(straightUnsaved).length;
       const spreads = pendingSpreads.size;
-      const text = straight || spreads ? `${straight} straight · ${spreads} spread` : '';
+      const props = pendingProps.length;
+      const text = straight || spreads || props
+        ? `${straight} straight · ${spreads} spread${props ? ` · ${props} prop${props === 1 ? '' : 's'}` : ''}` : '';
       document.getElementById('selectedCount').textContent = text ? `To save: ${text}` : '';
-      document.getElementById('saveBarCounts').textContent = text;
+      const changes = straight + spreads + props;
+      document.getElementById('saveBarCounts').textContent = changes ? `${changes} change${changes === 1 ? '' : 's'}` : '';
     }
 
     // Save slate: saves every staged change on the Games tab. Straight picks
@@ -1181,9 +1334,25 @@
           done.spread += 1;
         }
 
+        // Staged props lock at the slate's first kickoff.
+        const kickoffs = fetchedGames.filter((g) => g.selected || spreadFor(g) || pendingSpreads.has(g.espn_event_id)).map((g) => g.start_time).sort();
+        while (pendingProps.length) {
+          const p = pendingProps[0];
+          await api.post('/api/admin/props', { league, week, season_year: year, question: p.question, locks_at: kickoffs[0] || null, points: p.points });
+          pendingProps.shift();
+          done.props = (done.props || 0) + 1;
+        }
+
+        if (autoRunId && !done.skipped && !hasUnsavedSelectionChanges()) {
+          await api.post(`/api/admin/auto-slate/runs/${autoRunId}/posted`).catch(() => {});
+          autoRunId = null;
+          renderAutoBanner();
+        }
+
         const parts = [];
         if (done.straight) parts.push(`${done.straight} straight`);
         if (done.spread) parts.push(`${done.spread} spread`);
+        if (done.props) parts.push(`${done.props} prop${done.props === 1 ? '' : 's'}`);
         msg.innerHTML = `<div class="ok-msg">Saved ${league} ${weekText(league, year, week)}${parts.length ? `: ${parts.join(' · ')}` : ''}.`
           + `${done.skipped ? ` ${done.skipped} change${done.skipped === 1 ? '' : 's'} left unsaved.` : ''}</div>`;
       } catch (err) {
@@ -1196,6 +1365,174 @@
     }
 
     document.getElementById('floatingSaveBtn').addEventListener('click', saveSelectedGames);
+
+    // Throws away the Slate page's unsaved changes: games back to what's
+    // saved, staged spread picks and props dropped.
+    function clearSlateChanges() {
+      closeSheet();
+      for (const g of fetchedGames) {
+        const base = selectionBaseline.get(g.espn_event_id) || { selected: false, points: 1 };
+        g.selected = base.selected;
+        g.points = base.points;
+      }
+      pendingSpreads.clear();
+      pendingProps = [];
+      autoRunId = null;
+      renderAutoBanner();
+      document.getElementById('adminMsg').innerHTML = '';
+      renderAdminPropsList();
+      renderAdminGames();
+      updateFloatingSaveBar();
+    }
+
+    // Clear button. On a slate the auto-slate filled in, it dismisses that
+    // auto-slate too, so it doesn't fill in again.
+    document.getElementById('clearSlateBtn').addEventListener('click', async () => {
+      const runId = autoRunId;
+      const ask = runId
+        ? 'Clear this slate? What Auto-slate picked is thrown away and it won’t fill in again. Nothing saved is touched.'
+        : 'Clear this slate? Your unsaved changes are thrown away. Nothing saved is touched.';
+      if (!confirm(ask)) return;
+      clearSlateChanges();
+      if (runId) await api.post(`/api/admin/auto-slate/runs/${runId}/discard`).catch(() => {});
+    });
+
+    // --- Quick-slate and the "Wait for me" auto-slate ---
+    // Both check a plan's picks in the Slate list as unsaved changes, for the
+    // admin to change and save as usual. plan: { games: [{ event, straight,
+    // spread }], props } (see services/autoSlate.js). Games already saved
+    // stay in; nothing saved is taken out.
+    function applyPlan(plan) {
+      const byId = new Map(plan.games.map((g) => [String(g.event.espn_event_id), g]));
+      pendingSpreads.clear();
+      const counts = { straight: 0, spreads: 0, props: plan.props.length };
+      for (const g of fetchedGames) {
+        const base = selectionBaseline.get(g.espn_event_id) || { selected: false, points: 1 };
+        g.selected = base.selected;
+        g.points = base.points;
+        const p = byId.get(String(g.espn_event_id));
+        if (!p) continue;
+        if (p.straight) { g.selected = true; g.points = p.straight.points; counts.straight += 1; }
+        if (p.spread && !spreadFor(g)) {
+          pendingSpreads.set(g.espn_event_id, { on: true, homeLine: p.spread.home_line, points: p.spread.points });
+          counts.spreads += 1;
+        }
+      }
+      pendingProps = plan.props.map((p) => ({ question: p.question, points: p.points }));
+      renderAdminPropsList();
+      renderAdminGames();
+      updateFloatingSaveBar();
+      return counts;
+    }
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const planText = (c) => `${plural(c.straight, 'game')}, ${plural(c.spreads, 'spread pick')} and ${plural(c.props, 'prop')}`;
+
+    async function quickSlate() {
+      const btn = document.getElementById('quickSlateBtn');
+      const msg = document.getElementById('adminMsg');
+      const key = `${league}|${year}|${week}`;
+      await slateLoaded;
+      if (hasUnsavedSelectionChanges() && !confirm('Quick-slate replaces the changes you haven’t saved on this week. Go ahead?')) return;
+      btn.disabled = true;
+      msg.innerHTML = '<div class="ok-msg">Picking games…</div>';
+      try {
+        const { plan } = await api.post('/api/admin/quick-slate', { league, week, year });
+        if (key !== `${league}|${year}|${week}`) return;
+        autoRunId = null;
+        renderAutoBanner();
+        const c = applyPlan(plan);
+        msg.innerHTML = c.straight + c.spreads + c.props
+          ? `<div class="ok-msg">Quick-slate picked ${planText(c)}. Change anything you like, then tap <strong>Save slate</strong>.</div>`
+          : '<div class="error-msg">No games this week fit your slate rules. Change them on the Auto-slate screen.</div>';
+      } catch (err) {
+        msg.innerHTML = `<div class="error-msg">${escapeHtml(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+    document.getElementById('quickSlateBtn').addEventListener('click', quickSlate);
+    document.getElementById('editRulesLink').addEventListener('click', () => autoSlateUi.jumpToRules());
+    document.getElementById('homeQuickBtn').addEventListener('click', () => {
+      location.hash = 'slate';
+      quickSlate();
+    });
+
+    // A "Wait for me" auto-slate for this week fills in the Slate screen the
+    // first time it's opened (unless there are unsaved changes already).
+    async function maybeApplyAutoSlate() {
+      const key = `${league}|${year}|${week}`;
+      await slateLoaded;
+      if (autoRunId || hasUnsavedSelectionChanges() || adminView !== 'slate') return;
+      let run = null;
+      try {
+        ({ run } = await api.get(`/api/admin/auto-slate-pending?league=${league}&week=${week}&year=${year}`));
+      } catch (err) {
+        return;
+      }
+      if (!run || key !== `${league}|${year}|${week}` || autoRunId || hasUnsavedSelectionChanges()) return;
+      autoRunId = run.id;
+      renderAutoBanner(applyPlan(run.plan));
+    }
+
+    function renderAutoBanner(counts) {
+      const el = document.getElementById('autoSlateBanner');
+      if (!autoRunId) { el.innerHTML = ''; return; }
+      if (!counts) return;
+      el.innerHTML = `
+        <div class="auto-banner">
+          <div><strong>Auto-slate picked this week:</strong> ${planText(counts)}. Change anything you like, then tap <strong>Save slate</strong> to post it.</div>
+          <button type="button" class="linkish" id="autoDismiss">Dismiss</button>
+        </div>`;
+      document.getElementById('autoDismiss').addEventListener('click', async () => {
+        if (!confirm('Dismiss the auto-slate for this week? Its picks are cleared and nothing is posted.')) return;
+        const id = autoRunId;
+        autoRunId = null;
+        await api.post(`/api/admin/auto-slate/runs/${id}/discard`).catch(() => {});
+        applyPlan({ games: [], props: [] });
+        renderAutoBanner();
+      });
+    }
+
+    // --- Admin home ---
+    const fmtWhen = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    async function loadHome() {
+      const key = `${league}|${year}|${week}`;
+      document.getElementById('homeWeekTitle').innerHTML = `${league} ${weekLabelHtml(league, year, week)}`;
+      let o;
+      try {
+        o = await api.get(`/api/admin/overview?league=${league}&week=${week}&year=${year}`);
+      } catch (err) {
+        document.getElementById('homeWeekSub').innerHTML = `<span class="error-text">${escapeHtml(err.message)}</span>`;
+        return;
+      }
+      if (key !== `${league}|${year}|${week}`) return;
+      const posted = o.games + o.spreads + o.props > 0;
+      const what = [plural(o.games, 'game'), plural(o.spreads, 'spread'), plural(o.props, 'prop')].join(' · ');
+      const status = posted ? ['posted', 'Posted'] : o.auto.waiting ? ['waiting', 'Waiting for you'] : ['not-posted', 'Not posted'];
+      document.getElementById('homeStatus').innerHTML = `<span class="pill home-${status[0]}">${status[1]}</span>`;
+      let sub;
+      if (posted) sub = `${what}${o.first_kickoff ? ` · first kickoff ${fmtShort(o.first_kickoff)}` : ''}`;
+      else if (o.auto.waiting) sub = 'Auto-slate picked it. Open the slate to check it and post it.';
+      else if (o.auto.posts_at) sub = `Auto-slate posts it ${fmtWhen(o.auto.posts_at)}.`;
+      else if (o.auto.enabled) sub = `Auto-slate runs next ${fmtWhen(o.auto.next.build_at)}.`;
+      else sub = 'Auto-slate is off for this league. Quick-slate picks the games for you.';
+      document.getElementById('homeWeekSub').textContent = sub;
+      document.getElementById('tileSlate').textContent = posted ? what : 'Nothing posted yet';
+      document.getElementById('tileAuto').textContent = o.auto.enabled
+        ? `On · ${o.auto.approval === 'auto' ? 'posts automatically' : 'waits for you'} · next ${fmtShort(o.auto.next.build_at)}`
+        : 'Off';
+      document.getElementById('tilePlayers').textContent = `${plural(o.players, 'player')} · reset PINs, admins`;
+    }
+
+    // Throws away the Manage picks page's unsaved pick edits.
+    function discardManageEdits() {
+      pendingAdminEdits.clear();
+      updateManageEditsBar();
+      loadManagePicks();
+    }
+    document.getElementById('manageDiscardBtn').addEventListener('click', () => {
+      if (confirm('Throw away your unsaved pick edits?')) discardManageEdits();
+    });
 
     // --- Save staged pick corrections from the Manage Picks panel ---
     async function saveManageEdits() {
@@ -1560,8 +1897,9 @@
     }
 
     weekLabel();
-    showAdminTab('picks');
+    showView(location.hash.slice(1));
     init();
   </script>
+  <script src="/js/auto-slate.js?v=2026-12-20h"></script>
 </body>
 </html>

@@ -100,6 +100,17 @@ async function fetchNcaabWeek(week, year) {
  * Division I conferences for the admin's conference filter:
  * [{ id, name, short }], sorted by short name.
  */
+// Every team ESPN lists for a league (all of college football's divisions,
+// Division I basketball), as { abbr, name, short, nickname, location } for the
+// Auto-slate team-name check.
+async function fetchTeams(league) {
+  const data = await fetchJson(`${ESPN_API_BASE}/apis/site/v2/sports/${LEAGUE_PATHS[league]}/teams?limit=1000`, `${league} teams`);
+  const list = (((data.sports || [])[0] || {}).leagues || [])[0];
+  return ((list && list.teams) || [])
+    .map(({ team: t }) => ({ abbr: t.abbreviation, name: t.displayName, short: t.shortDisplayName, nickname: t.name, location: t.location }))
+    .filter((t) => t.abbr);
+}
+
 async function fetchNcaabConferences() {
   const data = await fetchJson(
     `${ESPN_API_BASE}/apis/site/v2/sports/${LEAGUE_PATHS.NCAAB}/scoreboard/conferences?groups=50`,
@@ -699,6 +710,7 @@ function alignToSavedSides(ev, saved) {
 }
 
 module.exports = {
+  fetchTeams,
   alignToSavedSides,
   fetchScoreboard,
   fetchCurrentWeek,

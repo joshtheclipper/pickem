@@ -221,8 +221,24 @@ function buildPayload({ where, kind }) {
   };
 }
 
+// To every admin's subscribed devices, whatever their slate/kickoff
+// settings: an admin turned on notifications on that device, and this is
+// about their own job (an auto-slate draft waiting for approval).
+async function notifyAdmins({ title, body, url = '/admin.html' }) {
+  if (!enabled) return { sent: 0, skipped: 'disabled' };
+  const subs = db
+    .prepare(
+      `SELECT ps.id, ps.endpoint, ps.p256dh, ps.auth
+       FROM push_subscriptions ps JOIN users u ON u.id = ps.user_id
+       WHERE u.is_admin = 1`
+    )
+    .all();
+  return sendToSubs(subs, { title, body, url, tag: 'pickem-autoslate' });
+}
+
 module.exports = {
   enabled,
+  notifyAdmins,
   publicKey: PUBLIC_KEY,
   saveSubscription,
   removeSubscription,

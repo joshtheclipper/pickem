@@ -306,3 +306,179 @@ body.sheet-open { overflow: hidden; }
 .sheet-fields { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 #sheetMsg:not(:empty) { margin-bottom: 8px; }
 .sheet-sec > .sheet-sec-body:first-child { margin-top: 0; }
+
+/* --- Auto-slate tab (built by /js/auto-slate.js) --- */
+#autoSlate { padding-top: 14px; }
+.as-card { display: flex; flex-direction: column; gap: 0; padding: 4px 16px; }
+.as-card > .btn, .as-card > .as-hint { margin-top: 10px; }
+.as-card > .as-hint { margin-bottom: 12px; }
+.as-sec { display: flex; align-items: baseline; gap: 8px; margin: 22px 0 8px; }
+.as-tz { font-size: 0.7rem; font-weight: 600; color: var(--dim); text-transform: none; letter-spacing: 0; }
+.as-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.as-row:last-child, .as-card > .as-row:has(+ .btn) { border-bottom: 0; }
+.as-row-l { flex: 1; min-width: 0; }
+.as-row-l .t, .as-label { display: block; font-weight: 700; font-size: 0.9rem; }
+.as-row-l .d, .as-label .d, .as-chips .d { display: block; font-size: 0.75rem; color: var(--dim); font-weight: 600; }
+.as-label .d { display: inline; margin-left: 4px; }
+.as-row-c { flex-shrink: 0; display: flex; align-items: center; }
+.as-row-c .switch { margin-left: 0; }
+.as-hero { padding-top: 14px; }
+.as-hero .t { font-size: 1rem; }
+.as-field { padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.as-field:last-child { border-bottom: 0; }
+.as-hint { font-size: 0.75rem; color: var(--dim); font-weight: 600; }
+.as-seg .seg-opt { height: 38px; font-size: 0.78rem; padding: 0 4px; text-align: center; line-height: 1.1; }
+.as-when { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#autoSlate select, #autoSlate input[type=time], #autoSlate .as-text, #autoSlate .as-num {
+  height: 40px; padding: 0 10px; width: auto;
+  background: var(--surface2); border: 1px solid var(--line2); border-radius: 10px;
+  color: var(--text); font-size: 0.88rem; font-weight: 600;
+}
+#autoSlate .as-field select, #autoSlate .as-text { width: 100%; }
+#autoSlate .as-num { width: 76px; text-align: center; font-variant-numeric: tabular-nums; }
+#autoSlate .as-when select, #autoSlate .as-when input { width: 100%; min-width: 0; }
+.as-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.as-chip {
+  border: 1px solid var(--line2); background: var(--surface2); color: var(--dim);
+  border-radius: 999px; padding: 6px 11px; font-size: 0.76rem; font-weight: 700; cursor: pointer;
+}
+.as-chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent-border); }
+.as-empty { color: var(--dim); font-size: 0.85rem; padding: 6px 2px 2px; }
+
+.as-runs { display: flex; flex-direction: column; gap: 6px; }
+.as-run {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 11px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  color: var(--text); font: inherit;
+}
+button.as-run { cursor: pointer; }
+@media (hover: hover) { button.as-run:hover { border-color: var(--accent-border); } }
+.as-run-main { flex: 1; min-width: 0; }
+.as-run-t { font-weight: 800; font-size: 0.92rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.as-run-s { font-size: 0.75rem; color: var(--dim); font-weight: 600; margin-top: 2px; }
+.as-run-note { font-size: 0.75rem; color: var(--orange); font-weight: 700; margin-top: 4px; }
+.as-chev { color: var(--dim); font-size: 1.4rem; line-height: 1; }
+.pill.as-draft { color: var(--orange); background: color-mix(in srgb, var(--orange) 16%, transparent); }
+.pill.as-approved { color: var(--cyan); background: var(--cyan-soft); }
+.pill.as-posted { color: var(--accent-text); background: var(--accent-soft); }
+.pill.as-failed { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+
+.as-props { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.as-prop { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.as-prop-foot { display: flex; align-items: center; justify-content: space-between; }
+.as-danger { color: var(--danger); padding: 4px 0; }
+
+/* --- Admin home (default view) --- */
+#adminHome[hidden], #adminPageHead[hidden] { display: none; }
+.admin-home-title { margin: 24px 0 14px; }
+.admin-leagues { margin-bottom: 14px; }
+.admin-leagues .seg-opt { height: 40px; }
+.home-week { margin-bottom: 14px; }
+.home-week-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.home-eyebrow { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
+.home-week-title { font-family: var(--font-display); font-weight: 700; font-size: 1.9rem; text-transform: uppercase; line-height: 1.05; margin: 6px 0 4px; }
+.home-week-title small { display: block; font-family: var(--font-body, inherit); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; color: var(--dim); text-transform: none; }
+.home-week-sub { font-size: 0.84rem; font-weight: 600; color: var(--dim); }
+.home-week-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.home-week-actions .btn { width: 100%; justify-content: center; gap: 6px; text-decoration: none; }
+.pill.home-posted { color: var(--accent-text); background: var(--accent-soft); }
+.pill.home-waiting, .pill.home-not-posted { color: var(--orange); background: var(--orange-soft); }
+.home-tiles { display: flex; flex-direction: column; gap: 8px; padding-bottom: 40px; }
+.home-tile {
+  display: flex; align-items: center; gap: 12px; padding: 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  color: var(--text); text-decoration: none;
+}
+@media (hover: hover) { .home-tile:hover { border-color: var(--accent-border); } }
+.home-tile-ic {
+  width: 40px; height: 40px; flex: none; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--surface2); color: var(--text);
+}
+.home-tile-main { flex: 1; min-width: 0; }
+.home-tile-t { display: block; font-weight: 800; font-size: 0.95rem; }
+.home-tile-d { display: block; font-size: 0.76rem; font-weight: 600; color: var(--dim); }
+.home-tile-chev { color: var(--dim); flex: none; }
+
+/* --- Section pages: back link, title, week --- */
+.admin-page-head { margin: 18px 0 12px; }
+.admin-page-top { display: flex; align-items: center; }
+.admin-back { display: inline-flex; align-items: center; gap: 2px; font-weight: 800; font-size: 0.9rem; text-decoration: none; padding: 6px 0; }
+.admin-page-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 6px; }
+.admin-page-title-row h2 { margin: 0; }
+
+/* --- Quick-slate button and the "Wait for me" banner (Slate screen) --- */
+.quick-slate-btn {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 12px;
+  border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft); color: var(--text); text-align: left; cursor: pointer; font: inherit;
+}
+.quick-slate-btn:disabled { opacity: 0.6; cursor: default; }
+/* "Edit rules" sits inside the Quick-slate card, on the right (a link can't
+   go inside the button itself). */
+.quick-slate-wrap { position: relative; margin-bottom: 12px; }
+.quick-slate-wrap .quick-slate-btn { padding-right: 104px; margin-bottom: 0; }
+.quick-slate-rules {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  padding: 7px 12px; border-radius: 999px;
+  font-size: 0.78rem; font-weight: 800; color: var(--accent-text); text-decoration: none;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+@media (hover: hover) { .quick-slate-rules:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); } }
+.quick-slate-ic {
+  width: 36px; height: 36px; flex: none; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent); color: var(--on-accent);
+}
+.quick-slate-t { display: block; font-weight: 800; font-size: 0.95rem; }
+.quick-slate-d { display: block; font-size: 0.76rem; font-weight: 600; color: var(--dim); }
+.auto-banner {
+  display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; margin-bottom: 12px;
+  border-radius: 14px; background: var(--cyan-soft); border: 1px solid color-mix(in srgb, var(--cyan) 40%, transparent);
+  font-size: 0.85rem; font-weight: 600;
+}
+.auto-banner > div { flex: 1; }
+.auto-banner .linkish { padding: 0; flex: none; }
+.staged-prop { cursor: default; }
+.staged-remove { padding: 4px 0; flex: none; }
+.as-rules-head .as-sec { margin-bottom: 2px; }
+.as-rules-head .as-hint { margin-bottom: 8px; }
+
+/* --- Save bars (Slate, Auto-slate, Manage picks): a pill floating above
+   the bottom edge like the players' Lock in bar (style.css, #lockPicksBar), with a
+   Clear/Discard button beside Save. One page's bar shows at a time. --- */
+.floating-save-bar.edge-bar {
+  position: fixed;
+  left: 12px; right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  margin: 0 auto;
+  transform: none; max-width: 720px;
+  flex-direction: row; justify-content: space-between; gap: 12px;
+  border-radius: 999px;
+  padding: 8px 8px 8px 22px;
+}
+.edge-bar .lock-copy { min-width: 0; }
+.edge-bar .lock-title { font-weight: 800; font-size: 0.9rem; }
+.edge-bar .lock-sub { font-size: 0.75rem; color: var(--bar-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.edge-bar-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.edge-bar-actions .btn { width: auto; padding-left: 18px; padding-right: 18px; border-radius: 999px; }
+.floating-save-bar .btn.edge-bar-secondary { background: transparent; color: var(--bar-text); box-shadow: inset 0 0 0 1px var(--bar-line); }
+body.has-edge-bar .wrap { padding-bottom: 90px; }
+
+/* --- Section page head: the league's logo and name above the title --- */
+.admin-page-logo { flex: none; display: flex; }
+.admin-page-logo[hidden] { display: none; }
+.admin-page-titles { min-width: 0; display: flex; flex-direction: column; }
+.admin-page-league { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.1em; color: var(--accent-text); line-height: 1.1; }
+.admin-page-league:empty { display: none; }
+.admin-page-title-row h2 { line-height: 1; white-space: nowrap; }
+.admin-page-title-row .week-nav { margin-left: auto; }
+.admin-leagues .seg-opt { gap: 8px; }
+.as-rules-head { scroll-margin-top: 80px; }
+
+/* Always / Never include: wrong team names, under the box. */
+#autoSlate .as-text.bad { border-color: var(--danger); }
+.as-team-err { font-size: 0.78rem; font-weight: 600; color: var(--danger); margin-top: 6px; }
+.as-team-err:empty { display: none; }
+.as-team-err > div + div { margin-top: 2px; }
+.as-team-hint { font-size: 0.78rem; color: var(--dim); margin: -2px 0 8px; }

@@ -14,6 +14,7 @@ const adminRoutes = require('./routes/admin');
 const pushRoutes = require('./routes/push');
 const avatarRoutes = require('./routes/avatars');
 const push = require('./services/push');
+const autoSlate = require('./services/autoSlate');
 const { syncAndGrade, footballIsLive } = require('./services/grading');
 
 const app = express();
@@ -80,6 +81,12 @@ if (process.env.DISABLE_CRON !== 'true') {
     }
   });
   console.log('Auto-sync cron scheduled (every 2 min, every 30s while football is live)');
+
+  // Auto-slate: every minute, build any league whose build time has come
+  // and post approved slates that are due (services/autoSlate.js).
+  cron.schedule('* * * * *', () => {
+    autoSlate.tick().catch((err) => console.error('[auto-slate] tick failed:', err.message));
+  });
 
   // Every 5 min, push a reminder to opted-in players who haven't picked a
   // game kicking off (or a prop locking) within the next hour.
