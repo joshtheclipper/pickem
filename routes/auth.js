@@ -69,13 +69,37 @@ router.post('/logout', (req, res) => {
 router.get('/me', requireAuth, (req, res) => {
   const row = db
     .prepare(
-      `SELECT u.id, u.username, u.is_admin, u.theme, u.created_at, u.whats_new_seen, u.whats_new_auto, a.updated_at AS avatar_v
+      `SELECT u.id, u.username, u.is_admin, u.theme, u.created_at, u.whats_new_seen, u.whats_new_auto, u.hidden_leagues, a.updated_at AS avatar_v
        FROM users u LEFT JOIN user_avatars a ON a.user_id = u.id
        WHERE u.id = ?`
     )
     .get(req.user.id);
   if (!row) return res.status(401).json({ error: 'Account no longer exists' });
-  res.json({ user: { ...row, is_admin: !!row.is_admin, whats_new_auto: !!row.whats_new_auto } });
+  res.json({
+    user: {
+      ...row,
+      is_admin: !!row.is_admin,
+      whats_new_auto: !!row.whats_new_auto,
+      hidden_leagues: row.hidden_leagues ? row.hidden_leagues.split(',') : [],
+    },
+  });
+});
+
+// POST /api/auth/leagues  { hidden: ['NCAAB', ...] }
+// The Account page's League Visibility switches: which leagues to leave off
+// the Picks screen's league tabs. At least one league has to stay shown.
+const LEAGUES = ['NFL', 'NCAAF', 'NCAAB'];
+router.post('/leagues', requireAuth, (req, res) => {
+  const { hidden } = req.body || {};
+  if (!Array.isArray(hidden) || hidden.some((l) => !LEAGUES.includes(l))) {
+    return res.status(400).json({ error: 'hidden must be a list of leagues' });
+  }
+  const clean = LEAGUES.filter((l) => hidden.includes(l));
+  if (clean.length === LEAGUES.length) {
+    return res.status(400).json({ error: 'Keep at least one league showing' });
+  }
+  db.prepare('UPDATE users SET hidden_leagues = ? WHERE id = ?').run(clean.join(','), req.user.id);
+  res.json({ ok: true, hidden_leagues: clean });
 });
 
 // POST /api/auth/whats-new  { seen?: '<release>', auto?: true|false }

@@ -265,7 +265,7 @@ const autoSlateUi = (() => {
           <div class="as-label">Posts <span class="d">${c.approval === 'auto' ? 'players see the slate' : 'the soonest it can go up'}</span></div>
           <div class="as-when">${daySelect('post.day', c.post.day)}${timeSelect('post.time', c.post.time, 'Post time')}</div>
         </div>
-        ${row('Notify me', 'A push to admins when it runs', sw('notify_admins', c.notify_admins, 'Notify admins'))}
+        ${row('Notify me', 'A push to you when it runs', sw('notify_admins', c.notify_admins, 'Notify me'))}
       </div>
 
       <div class="as-rules-head">

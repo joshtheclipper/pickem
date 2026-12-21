@@ -236,8 +236,62 @@ async function notifyAdmins({ title, body, url = '/admin.html' }) {
   return sendToSubs(subs, { title, body, url, tag: 'pickem-autoslate' });
 }
 
+// --- Pick reminders from the commissioner ---
+// The commissioner taps a name in a game's or prop's "Waiting on" list to
+// nudge that player. Goes to all of the player's devices, whatever their
+// slate/kickoff settings: it's one person asking another. Each player can
+// be nudged about the same game or prop once per NUDGE_COOLDOWN_MS, so a
+// double tap (or a second device) can't send it twice. Kept in memory: a
+// restart just forgets the cooldowns.
+const NUDGE_COOLDOWN_MS = 60 * 60 * 1000;
+const nudges = new Map(); // `${kind}:${itemId}:${userId}` -> sent at (ms)
+
+function nudgedRecently(kind, itemId, userId) {
+  const at = nudges.get(`${kind}:${itemId}:${userId}`);
+  return at !== undefined && Date.now() - at < NUDGE_COOLDOWN_MS;
+}
+
+// Which of `userIds` have at least one device to push to.
+function usersWithPush(userIds) {
+  if (!enabled || !userIds.length) return new Set();
+  const rows = db
+    .prepare(`SELECT DISTINCT user_id FROM push_subscriptions WHERE user_id IN (${userIds.map(() => '?').join(',')})`)
+    .all(...userIds);
+  return new Set(rows.map((r) => r.user_id));
+}
+
+// For the commissioner: marks each player in a "Waiting on" list with
+// whether a reminder can reach them (can_notify) and whether one already
+// went out in the last hour (nudged).
+function annotateWaiting(kind, itemId, waiting) {
+  const can = usersWithPush(waiting.map((w) => w.user_id));
+  return waiting.map((w) => ({ ...w, can_notify: can.has(w.user_id), nudged: nudgedRecently(kind, itemId, w.user_id) }));
+}
+
+// kind 'game' | 'prop'; label: what to pick ("HOU @ PHI", or the prop's
+// question); when: its lock time as text, or null. Resolves to { sent }.
+async function sendPickNudge({ kind, itemId, userId, label, when }) {
+  const subs = db.prepare('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?').all(userId);
+  // Claimed before sending so a second tap mid-send is refused; given back
+  // if nothing got through, so the commissioner can try again.
+  const key = `${kind}:${itemId}:${userId}`;
+  nudges.set(key, Date.now());
+  const r = await sendToSubs(subs, {
+    title: 'The commissioner is waiting on your pick',
+    body: `${label}${when ? ` · locks ${when}` : ''}. Get your pick in!`,
+    url: '/index.html',
+    tag: `pickem-nudge-${kind}-${itemId}`,
+  });
+  if (!r.sent) nudges.delete(key);
+  return r;
+}
+
 module.exports = {
   enabled,
+  nudgedRecently,
+  annotateWaiting,
+  sendPickNudge,
+  NUDGE_COOLDOWN_MS,
   notifyAdmins,
   publicKey: PUBLIC_KEY,
   saveSubscription,

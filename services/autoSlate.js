@@ -444,7 +444,7 @@ function post(id) {
   const existing = slateCount(league, season_year, week);
   if (existing > 0) {
     db.prepare("UPDATE auto_slate_runs SET status = 'skipped', note = ?, updated_at = datetime('now') WHERE id = ?")
-      .run(`An admin posted this week (${count(existing, 'pick')}) before it went up, so it was left alone`, id);
+      .run(`The commissioner posted this week (${count(existing, 'pick')}) before it went up, so it was left alone`, id);
     return getRun(id);
   }
   const now = Date.now();
@@ -494,7 +494,7 @@ function markPosted(id) {
 function discard(id) {
   const run = getRun(id);
   if (!run || !['draft', 'approved'].includes(run.status)) throw new SlateError('That auto-slate can’t be dismissed');
-  db.prepare("UPDATE auto_slate_runs SET status = 'discarded', note = 'Dismissed by an admin', updated_at = datetime('now') WHERE id = ?").run(id);
+  db.prepare("UPDATE auto_slate_runs SET status = 'discarded', note = 'Dismissed by the commissioner', updated_at = datetime('now') WHERE id = ?").run(id);
   return getRun(id);
 }
 

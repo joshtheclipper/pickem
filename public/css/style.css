@@ -160,17 +160,26 @@ a { color: var(--accent-text); }
   max-width: 760px;
   margin: 0 auto;
   padding: 0 16px 110px;
+  /* Pages use the whole screen (viewport-fit=cover), so keep clear of a
+     sideways iPhone's notch. */
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
 }
 
-/* --- Header --- */
+/* --- Header ---
+   Just the logo now that the page links live in the bottom tab bar, so it
+   scrolls away with the page instead of staying pinned to the top. Pages
+   use the whole screen (viewport-fit=cover in each page's viewport tag), so
+   the padding below starts the logo under the phone's status bar: iOS
+   blurs whatever sits behind its status bar, and the logo stays clear of
+   that until the page is scrolled. */
 .scorebar {
-  position: sticky;
-  top: 0;
-  z-index: 50;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   padding: 12px 16px;
   padding-top: calc(12px + env(safe-area-inset-top));
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -190,18 +199,40 @@ a { color: var(--accent-text); }
 }
 .scorebar .brand span { color: var(--accent-text); }
 
-.scorebar nav { display: flex; gap: 2px; align-items: center; }
-.scorebar nav a {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--dim);
-  text-decoration: none;
-  padding: 8px 11px;
-  border-radius: 999px;
-  white-space: nowrap;
+
+/* --- Bottom tab bar (public/js/tabbar.js) ---
+   Fixed to the bottom of every page. --tabnav-space is how much room it
+   takes above the phone's home-indicator inset; anything else pinned to
+   the bottom (Lock in bar, admin save bars, install banner) sits that much
+   higher. Pages without the bar leave it at 0. */
+body { --tabnav-space: 0px; }
+body.has-tabnav { --tabnav-space: 61px; }
+body.has-tabnav .wrap { padding-bottom: calc(110px + var(--tabnav-space) + env(safe-area-inset-bottom)); }
+.tabnav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 9000;
+  display: flex; justify-content: center;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  /* The home indicator's space doubles as the bottom padding. */
+  padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
 }
-@media (hover: hover) { .scorebar nav a:hover { color: var(--text); } }
-.scorebar nav a.active { color: var(--on-accent); background: var(--accent); }
+.tabnav-item {
+  flex: 1 1 0; max-width: 140px; height: 48px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  color: var(--dim); text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tabnav-item[hidden] { display: none; }
+.tabnav-ic {
+  width: 56px; height: 28px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.tabnav-t { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.02em; line-height: 1; }
+.tabnav-item.active { color: var(--text); }
+.tabnav-item.active .tabnav-ic { background: var(--accent); color: var(--on-accent); }
+@media (hover: hover) { .tabnav-item:not(.active):hover { color: var(--text); } }
+.tabnav-item:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; border-radius: 12px; }
 
 /* --- League tabs + week nav --- */
 .tabbar {
@@ -575,6 +606,43 @@ a { color: var(--accent-text); }
 .pick-row.pick-correct .pick-row-team { color: var(--accent-text); }
 .pick-row.pick-incorrect .pick-row-team { color: var(--down); }
 
+/* Under the picks list: who hasn't picked yet ("Waiting on" / "No pick"). */
+.waiting { border-top: 1px solid var(--line); padding: 9px 2px 8px; }
+.waiting-head {
+  font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--orange); margin-bottom: 7px; display: flex; align-items: center; gap: 6px;
+}
+.waiting.closed .waiting-head { color: var(--faint); }
+.waiting-n {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--orange-soft); color: var(--orange); letter-spacing: 0; font-size: 0.68rem;
+}
+.waiting.closed .waiting-n { background: var(--surface); color: var(--faint); }
+.waiting-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.waiting-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px 3px 3px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line);
+  font-size: 0.78rem; font-weight: 700; color: var(--dim);
+  max-width: 100%;
+}
+.waiting-chip > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.waiting.closed .waiting-chip { opacity: 0.7; }
+/* The commissioner's version: each chip is a button that sends a reminder. */
+.waiting-hint { margin-left: auto; font-size: 0.66rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--faint); }
+button.waiting-chip { font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; padding-right: 8px; }
+.remind-ic { display: inline-flex; flex-shrink: 0; }
+.waiting-chip.bell .remind-ic { color: var(--orange); }
+.waiting-chip.bell { border-color: var(--orange-soft); }
+.waiting-chip.sent .remind-ic { color: var(--accent-text); }
+.waiting-chip.off .remind-ic { color: var(--faint); }
+.waiting-chip:disabled { opacity: 0.6; }
+@media (hover: hover) { .waiting-chip.bell:hover { border-color: var(--orange); } }
+.waiting-note { font-size: 0.75rem; font-weight: 600; color: var(--dim); }
+.waiting-note:not(:empty) { margin-top: 8px; }
+.waiting-note.ok { color: var(--accent-text); }
+
 /* "3 pts" badge on games/props worth more than 1 point */
 .pts-chip {
   display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 999px;
@@ -820,6 +888,7 @@ a { color: var(--accent-text); }
 .switch-row:last-of-type { border-bottom: 0; padding-bottom: 2px; }
 .switch-row .t { display: block; font-weight: 700; font-size: 0.9rem; }
 .switch-row .d { display: block; font-size: 0.75rem; color: var(--dim); }
+.switch-row .t.league-name { display: flex; align-items: center; gap: 10px; }
 .switch {
   appearance: none; -webkit-appearance: none;
   width: 48px; height: 28px;
@@ -962,7 +1031,7 @@ a { color: var(--accent-text); }
 /* --- iOS "Add to Home Screen" install banner --- */
 .ios-install-banner {
   position: fixed;
-  bottom: 20px;
+  bottom: calc(20px + var(--tabnav-space));
   left: 50%;
   transform: translateX(-50%);
   width: 90%;
@@ -1007,13 +1076,12 @@ a { color: var(--accent-text); }
   .ios-install-banner { width: 92%; padding: 14px 16px 12px; }
   h1 { font-size: 2.1rem; }
   .scorebar .brand { font-size: 1.6rem; }
-  .scorebar nav a { padding: 8px 8px; }
 }
 /* --- Floating action bar (shared pattern: admin's "save selected games",
    player's "lock in picks") --- */
 .floating-save-bar {
   position: fixed;
-  bottom: 20px;
+  bottom: calc(20px + var(--tabnav-space));
   left: 50%;
   transform: translateX(-50%);
   z-index: 9998; /* just under the iOS install banner's 9999, in the rare case both show */
@@ -1050,7 +1118,7 @@ a { color: var(--accent-text); }
 #lockPicksBar.floating-save-bar {
   left: 12px;
   right: 12px;
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  bottom: calc(12px + var(--tabnav-space) + env(safe-area-inset-bottom));
   margin: 0 auto;
   transform: none;
   max-width: 720px;

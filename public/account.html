@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Account — Pick'em Challenge</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Settings — Pick'em Challenge</title>
 <meta name="theme-color" content="#12171c">
 <!-- theme.js sets data-theme on <html> before first paint; the inline style
      then paints the right background immediately, before style.css and the
@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-20e">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-22c">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -25,12 +25,6 @@
 <body>
   <div class="scorebar">
     <a class="brand" href="/index.html">PICK<span>'</span>EM</a>
-    <nav>
-      <a href="/index.html">Picks</a>
-      <a href="/index.html?tab=board" id="goBoard">Board</a>
-      <a href="/account.html" class="active">Account</a>
-      <a href="/admin.html" id="tabAdmin" style="display:none">Admin</a>
-    </nav>
   </div>
 
   <div class="wrap">
@@ -73,10 +67,29 @@
         </div>
       </div>
 
+      <div class="card">
+        <div class="card-title">League Visibility</div>
+        <label class="switch-row">
+          <span><span class="t league-name" data-lg="NFL">NFL</span></span>
+          <input type="checkbox" class="switch" data-league-toggle="NFL">
+        </label>
+        <label class="switch-row">
+          <span><span class="t league-name" data-lg="NCAAF">NCAAF</span></span>
+          <input type="checkbox" class="switch" data-league-toggle="NCAAF">
+        </label>
+        <label class="switch-row">
+          <span><span class="t league-name" data-lg="NCAAB">NCAAB</span></span>
+          <input type="checkbox" class="switch" data-league-toggle="NCAAB">
+        </label>
+        <div id="leaguesMsg" style="font-size:0.75rem;color:var(--dim);margin-top:6px;line-height:1.5">
+          Turn off a league to hide it from your Picks screen, like one that’s out of season. Turn it back on anytime.
+        </div>
+      </div>
+
       <div class="card" id="notifySection" style="display:none">
         <div class="card-title">Notifications</div>
         <label class="switch-row">
-          <span><span class="t">New slate posted</span><span class="d">When the admin posts games or a prop</span></span>
+          <span><span class="t">New slate posted</span><span class="d">When the commissioner posts games or a prop</span></span>
           <input type="checkbox" class="switch" id="notifyToggle">
         </label>
         <label class="switch-row">
@@ -118,9 +131,19 @@
     </div>
   </div>
 
-  <script src="/js/api.js?v=2026-12-20a"></script>
+  <!-- Bottom tab bar, the same on every page. tabbar.js shows the Admin
+       tab for the commissioner (cached on this device so it doesn't pop in late). -->
+  <nav class="tabnav" aria-label="Main">
+    <a href="/index.html" id="tabPicks" class="tabnav-item"><span class="tabnav-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="4" width="15" height="17" rx="2.5"/><path d="M9 2.8h6v3H9z"/><path d="M8.5 13.2l2.4 2.4 4.6-4.8"/></svg></span><span class="tabnav-t">Picks</span></a>
+    <a href="/index.html?tab=board" id="tabBoard" class="tabnav-item"><span class="tabnav-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 3.5h9v5.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 5.5H4.5a3 3 0 0 0 3.4 4.4M16.5 5.5h3a3 3 0 0 1-3.4 4.4"/><path d="M12 13.5v3.5M8 20.5h8M9.5 17h5"/></svg></span><span class="tabnav-t">Leaderboard</span></a>
+    <a href="/account.html" id="tabAccount" class="tabnav-item active" aria-current="page"><span class="tabnav-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span><span class="tabnav-t">Settings</span></a>
+    <a href="/admin.html" id="tabAdmin" class="tabnav-item" hidden><span class="tabnav-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></svg></span><span class="tabnav-t">Commish</span></a>
+  </nav>
+  <script src="/js/tabbar.js?v=2026-12-21"></script>
+
+  <script src="/js/api.js?v=2026-12-22"></script>
   <script src="/js/push.js?v=2026-11-28"></script>
-  <script src="/js/whats-new.js?v=2026-11-29b"></script>
+  <script src="/js/whats-new.js?v=2026-12-21"></script>
   <script>
     const form = document.getElementById('form');
     const msg = document.getElementById('msg');
@@ -133,10 +156,10 @@
       if (!user) return;
       me = user;
       document.getElementById('newUsername').value = user.username;
-      if (user.is_admin) document.getElementById('tabAdmin').style.display = '';
       renderProfile();
       loadStanding();
       initTheme();
+      initLeagues();
       initNotifications();
       initWhatsNew();
     }
@@ -264,6 +287,41 @@
           } catch (err) {
             window.pickemTheme.set(prev);
             mark(prev);
+          }
+        });
+      });
+    }
+
+    // --- League Visibility ---
+    // Each switch shows or hides a league's tab on the Picks screen. Saved
+    // to the account; the last league showing can't be turned off.
+    function initLeagues() {
+      const toggles = [...document.querySelectorAll('[data-league-toggle]')];
+      const msg = document.getElementById('leaguesMsg');
+      const hint = msg.textContent;
+      document.querySelectorAll('.league-name').forEach((el) => {
+        el.innerHTML = `${leagueLogoHtml(el.dataset.lg, 20)}${escapeHtml(el.dataset.lg)}`;
+      });
+      const sync = () => {
+        const on = toggles.filter((t) => t.checked);
+        // The last one left on is locked on, so there's always a league to show.
+        toggles.forEach((t) => { t.disabled = on.length === 1 && t.checked; });
+      };
+      const hidden = new Set(me.hidden_leagues || []);
+      toggles.forEach((t) => { t.checked = !hidden.has(t.dataset.leagueToggle); });
+      sync();
+      toggles.forEach((t) => {
+        t.addEventListener('change', async () => {
+          sync();
+          const next = toggles.filter((x) => !x.checked).map((x) => x.dataset.leagueToggle);
+          try {
+            const r = await api.post('/api/auth/leagues', { hidden: next });
+            me.hidden_leagues = r.hidden_leagues;
+            msg.textContent = hint;
+          } catch (err) {
+            t.checked = !t.checked;
+            sync();
+            msg.textContent = err.message;
           }
         });
       });

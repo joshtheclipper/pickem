@@ -6,6 +6,8 @@ const { fetchScoreboard, fetchNcaabConferences, fetchTeams } = require('../servi
 const { syncAndGrade, gradeSpreadProps } = require('../services/grading');
 const { parsePoints, POINTS_ERROR, SlateError, saveGames, addSpreadPick, addProp } = require('../services/slate');
 const autoSlate = require('../services/autoSlate');
+const push = require('../services/push');
+const { isPropLocked } = require('./props');
 
 const router = express.Router();
 
@@ -400,9 +402,19 @@ router.post('/props/remove', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-// GET /api/admin/users - list all players
+// GET /api/admin/users - list all players, with their photo and whether
+// any device of theirs gets push notifications (so a pick reminder can
+// reach them).
 router.get('/users', requireAdmin, (req, res) => {
-  const users = db.prepare('SELECT id, username, is_admin, created_at FROM users ORDER BY username').all();
+  const users = db
+    .prepare(
+      `SELECT u.id, u.username, u.is_admin, u.created_at, a.updated_at AS avatar_v,
+         EXISTS (SELECT 1 FROM push_subscriptions ps WHERE ps.user_id = u.id) AS has_push
+       FROM users u LEFT JOIN user_avatars a ON a.user_id = u.id
+       ORDER BY u.username COLLATE NOCASE`
+    )
+    .all()
+    .map((u) => ({ ...u, is_admin: !!u.is_admin, has_push: !!u.has_push }));
   res.json({ users });
 });
 
@@ -431,7 +443,7 @@ router.post('/users/set-pin', requireAdmin, (req, res) => {
     return res.status(400).json({ error: 'id and new_pin are required' });
   }
   if (Number(id) === req.user.id) {
-    return res.status(400).json({ error: 'Change your own PIN from the Account tab' });
+    return res.status(400).json({ error: 'Change your own PIN from the Settings tab' });
   }
   if (String(new_pin).length < 4) {
     return res.status(400).json({ error: 'PIN must be at least 4 characters' });
@@ -456,7 +468,7 @@ router.post('/users/make-admin', requireAdmin, (req, res) => {
   const { id } = req.body || {};
   if (!id) return res.status(400).json({ error: 'id is required' });
   if (Number(id) === req.user.id) {
-    return res.status(400).json({ error: "You're already the admin" });
+    return res.status(400).json({ error: "You're already the commissioner" });
   }
   const user = db.prepare('SELECT id FROM users WHERE id = ?').get(id);
   if (!user) return res.status(404).json({ error: 'User not found' });
@@ -468,6 +480,59 @@ router.post('/users/make-admin', requireAdmin, (req, res) => {
   tx();
 
   res.json({ ok: true });
+});
+
+// POST /api/admin/remind  { kind: 'game'|'prop', id, user_id }
+// The commissioner taps a name in a game's or prop's "Waiting on" list to
+// push that player a reminder to pick it. Only while it's still open, only
+// to a player who hasn't picked it, and once an hour per player per item
+// (see services/push.js).
+router.post('/remind', requireAdmin, async (req, res) => {
+  const { kind, id, user_id } = req.body || {};
+  if (!['game', 'prop'].includes(kind) || !id || !user_id) {
+    return res.status(400).json({ error: 'kind, id and user_id are required' });
+  }
+  if (!push.enabled) return res.status(400).json({ error: 'Notifications aren’t set up on this server' });
+  const player = db.prepare('SELECT id, username FROM users WHERE id = ?').get(user_id);
+  if (!player) return res.status(404).json({ error: 'Player not found' });
+
+  const etTime = (iso) => new Date(iso).toLocaleString('en-US', {
+    timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit',
+  }) + ' ET';
+  let label;
+  let when = null;
+  if (kind === 'game') {
+    const g = db.prepare('SELECT * FROM games WHERE id = ?').get(id);
+    if (!g) return res.status(404).json({ error: 'Game not found' });
+    if (g.status !== 'scheduled' || new Date(g.start_time) <= new Date()) {
+      return res.status(400).json({ error: 'This game has already started' });
+    }
+    if (db.prepare('SELECT 1 FROM picks WHERE user_id = ? AND game_id = ?').get(user_id, id)) {
+      return res.status(400).json({ error: `${player.username} has already picked this game` });
+    }
+    label = `${g.away_team_abbr} @ ${g.home_team_abbr}`;
+    when = etTime(g.start_time);
+  } else {
+    const p = db.prepare('SELECT * FROM props WHERE id = ?').get(id);
+    if (!p) return res.status(404).json({ error: 'Prop not found' });
+    if (isPropLocked(p)) return res.status(400).json({ error: 'This one has already locked' });
+    if (db.prepare('SELECT 1 FROM prop_picks WHERE user_id = ? AND prop_id = ?').get(user_id, id)) {
+      return res.status(400).json({ error: `${player.username} has already answered this one` });
+    }
+    label = p.question.length > 70 ? `${p.question.slice(0, 67)}…` : p.question;
+    if (p.locks_at) when = etTime(p.locks_at);
+  }
+
+  if (push.nudgedRecently(kind, id, player.id)) {
+    return res.status(429).json({ error: `You already reminded ${player.username} about this in the last hour` });
+  }
+  const hasDevice = db.prepare('SELECT 1 FROM push_subscriptions WHERE user_id = ?').get(player.id);
+  if (!hasDevice) {
+    return res.status(400).json({ error: `${player.username} hasn’t turned on notifications` });
+  }
+  const { sent } = await push.sendPickNudge({ kind, itemId: Number(id), userId: player.id, label, when });
+  if (!sent) return res.status(502).json({ error: `Couldn’t reach ${player.username}’s devices. Try again later.` });
+  res.json({ ok: true, sent });
 });
 
 // --- Auto-slate (services/autoSlate.js) ---

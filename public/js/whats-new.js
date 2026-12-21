@@ -132,7 +132,7 @@ const WhatsNew = (() => {
           <div class="wn-title" id="wnTitle">That’s everything</div>
           <button type="button" class="wn-hide" role="checkbox" aria-checked="${hide}">
             <span class="wn-box${hide ? ' on' : ''}">${hide ? CHECK : ''}</span>
-            <span><span class="wn-hide-t">Hide this next time</span><span class="wn-hide-d">You can see it again in Account → What’s new</span></span>
+            <span><span class="wn-hide-t">Hide this next time</span><span class="wn-hide-d">You can see it again in Settings → What’s new</span></span>
           </button>`
         : `
           <div class="wn-art${c.artClass ? ` ${c.artClass}` : ''}" aria-hidden="true">${c.art}</div>
