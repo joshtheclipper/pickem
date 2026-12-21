@@ -27,6 +27,13 @@ CREATE TABLE IF NOT EXISTS users (
   -- Display only: it changes nothing else (Board, notifications, the
   -- "Waiting on" lists all still cover every league).
   hidden_leagues TEXT NOT NULL DEFAULT '',
+  -- Opt-out: push when the commissioner publishes a weekly report. On by
+  -- default, so everyone with a subscribed device gets them; the Account
+  -- page has a switch.
+  notify_report INTEGER NOT NULL DEFAULT 1,
+  -- The weekly report this player last closed in the pop-up. The newest
+  -- published report pops up once if it isn't this one.
+  report_seen INTEGER,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -239,3 +246,56 @@ CREATE TABLE IF NOT EXISTS auto_slate_runs (
   posted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_auto_slate_runs_week ON auto_slate_runs(league, season_year, week);
+
+-- Weekly reports the commissioner writes (services/reports.js). status:
+--   draft     - being written, players can't see it
+--   scheduled - publishes itself at publish_at (ISO UTC)
+--   published - players see it; published_at is when (datetime('now') form)
+-- period_start / period_end (ms) are the calendar week (Tue-Tue, as on the
+-- Leaderboard's "By week") its island picks and highlights cover;
+-- period_week is that week's number, Overall-style. `blocks` is JSON, the
+-- report's sections in order: [{ id, type, hidden, data }]; see
+-- services/reports.js for each type. notified is claimed (0 -> 1) by the
+-- one publish that sends the push, so a report never pushes twice.
+CREATE TABLE IF NOT EXISTS weekly_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','scheduled','published')),
+  title TEXT NOT NULL DEFAULT 'Weekly Report',
+  subtitle TEXT NOT NULL DEFAULT '',
+  period_start INTEGER,
+  period_end INTEGER,
+  period_week INTEGER,
+  blocks TEXT NOT NULL DEFAULT '[]',
+  publish_at TEXT,
+  published_at TEXT,
+  edited_at TEXT,
+  notified INTEGER NOT NULL DEFAULT 0,
+  author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_weekly_reports_status ON weekly_reports(status, published_at);
+
+-- Photos and GIFs in weekly reports. The commissioner's browser shrinks
+-- photos before upload; GIFs go up as they are (capped in routes/reports.js).
+-- width/height let the page hold the right space before the image loads.
+CREATE TABLE IF NOT EXISTS report_images (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  mime TEXT NOT NULL,
+  data BLOB NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Emoji reactions on a published report: each player can leave each emoji
+-- once (tapping it again takes it back).
+CREATE TABLE IF NOT EXISTS report_reactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  report_id INTEGER NOT NULL REFERENCES weekly_reports(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(report_id, user_id, emoji)
+);
+CREATE INDEX IF NOT EXISTS idx_report_reactions_report ON report_reactions(report_id);

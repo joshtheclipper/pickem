@@ -15,8 +15,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-22c">
-<link rel="stylesheet" href="/css/admin-improvements.css?v=2026-12-22">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-23c">
+<link rel="stylesheet" href="/css/admin-improvements.css?v=2026-12-23b">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -52,6 +52,7 @@
       </div>
       <nav class="home-tiles" aria-label="Commissioner sections">
         <a class="home-tile" href="#slate"><span class="home-tile-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><span class="home-tile-main"><span class="home-tile-t">Slate</span><span class="home-tile-d" id="tileSlate">Games, spread picks and props</span></span><svg class="home-tile-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
+        <a class="home-tile" href="#reports"><span class="home-tile-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6M9 18h3"/></svg></span><span class="home-tile-main"><span class="home-tile-t">Weekly report</span><span class="home-tile-d" id="tileReports">Write this week’s report</span></span><svg class="home-tile-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
         <a class="home-tile" href="#auto"><span class="home-tile-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/><path d="M12 8v4l3 2"/></svg></span><span class="home-tile-main"><span class="home-tile-t">Auto-slate</span><span class="home-tile-d" id="tileAuto">Sets the slate every week</span></span><svg class="home-tile-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
         <a class="home-tile" href="#manage"><span class="home-tile-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg></span><span class="home-tile-main"><span class="home-tile-t">Manage picks</span><span class="home-tile-d">Fix any player’s pick, graded or not</span></span><svg class="home-tile-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
         <a class="home-tile" href="#players"><span class="home-tile-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.5 3.3-5.5 6.5-5.5s5.9 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17.5 14.5c2.2.3 3.6 1.9 4 4.5"/></svg></span><span class="home-tile-main"><span class="home-tile-t">Players</span><span class="home-tile-d" id="tilePlayers">Reset PINs, commissioner</span></span><svg class="home-tile-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
@@ -139,6 +140,12 @@
     <div id="adminTabPlayers" class="admin-tab-panel" style="display:none">
       <div id="playersList"></div>
     </div>
+
+    <!-- Built by /js/report-editor.js: the list (#reports) and the editor
+         (#reports/<id>). -->
+    <div id="adminTabReports" class="admin-tab-panel" style="display:none">
+      <div id="reportsAdmin"></div>
+    </div>
   </div>
 
   <!-- Game / prop sheet: tapping a row on the Games tab opens it from the
@@ -178,6 +185,9 @@
     </div>
   </div>
 
+  <!-- Weekly report editor: Draft / Scheduled / Live, with Publish etc. -->
+  <div id="reportBar" class="floating-save-bar edge-bar" style="display:none"></div>
+
   <div id="manageEditsBar" class="floating-save-bar edge-bar" style="display:none">
     <div class="lock-copy">
       <div class="lock-title">Pick edits not saved</div>
@@ -199,7 +209,7 @@
   </nav>
   <script src="/js/tabbar.js?v=2026-12-21"></script>
 
-  <script src="/js/api.js?v=2026-12-22"></script>
+  <script src="/js/api.js?v=2026-12-23"></script>
   <script>
     let league = 'NFL';
     // Per-league season year — basketball's 2026 season runs into March
@@ -447,12 +457,24 @@
       auto: { panel: 'adminTabAuto', title: 'Auto-slate' },
       manage: { panel: 'adminTabManage', title: 'Manage picks', week: true },
       players: { panel: 'adminTabPlayers', title: 'Players', noLeague: true },
+      reports: { panel: 'adminTabReports', title: 'Weekly report', noLeague: true },
     };
     let adminView = 'home';
     let adminReady = false; // set once init() has the user and the current weeks
+    // `which` is the hash: a section, or a section and an argument
+    // (#reports/12 is report 12's editor).
+    let viewArg = '';
     function showView(which) {
-      const v = VIEWS[which] ? which : 'home';
+      const [base, arg = ''] = String(which).split('/');
+      const v = VIEWS[base] ? base : 'home';
+      if (adminView === 'reports' && (v !== 'reports' || !arg)) reportsUi.leave();
       adminView = v;
+      viewArg = arg;
+      // In a report's editor, the back link goes to the list of reports.
+      const back = document.querySelector('.admin-back');
+      const inReport = v === 'reports' && !!arg;
+      back.setAttribute('href', inReport ? '#reports' : '#');
+      back.lastChild.textContent = inReport ? ' Weekly reports' : ' Commissioner';
       document.getElementById('adminHome').hidden = v !== 'home';
       document.getElementById('adminPageHead').hidden = v === 'home';
       for (const [k, def] of Object.entries(VIEWS)) document.getElementById(def.panel).style.display = k === v ? '' : 'none';
@@ -469,6 +491,7 @@
       if (v === 'home') loadHome();
       if (v === 'auto') autoSlateUi.show();
       if (v === 'slate') maybeApplyAutoSlate();
+      if (v === 'reports') reportsUi.show(viewArg);
     }
     // Leaving the Slate page clears its unsaved changes, once the admin says so.
     let restoringHash = false;
@@ -531,6 +554,7 @@
       if (adminView === 'home') loadHome();
       if (adminView === 'auto' && typeof autoSlateUi !== 'undefined') autoSlateUi.show();
       if (adminView === 'slate') maybeApplyAutoSlate();
+      if (adminView === 'reports') reportsUi.show(viewArg);
     }
 
     // --- Props, spread picks and the game/prop sheet (Games tab) ---
@@ -1526,6 +1550,7 @@
         ? `On · ${o.auto.approval === 'auto' ? 'posts automatically' : 'waits for you'} · next ${fmtShort(o.auto.next.build_at)}`
         : 'Off';
       document.getElementById('tilePlayers').textContent = `${plural(o.players, 'player')} · reset PINs, commissioner`;
+      reportsUi.tileText().then((t) => { document.getElementById('tileReports').textContent = t; }).catch(() => {});
     }
 
     // Throws away the Manage picks page's unsaved pick edits.
@@ -1974,5 +1999,7 @@
     init();
   </script>
   <script src="/js/auto-slate.js?v=2026-12-22"></script>
+  <script src="/js/report-view.js?v=2026-12-23"></script>
+  <script src="/js/report-editor.js?v=2026-12-23"></script>
 </body>
 </html>

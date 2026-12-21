@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-22c">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-23c">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -96,6 +96,10 @@
           <span><span class="t">Kickoff reminder</span><span class="d">1 hour before kickoff if you haven’t picked</span></span>
           <input type="checkbox" class="switch" id="kickoffToggle">
         </label>
+        <label class="switch-row">
+          <span><span class="t">Weekly report</span><span class="d">When the commissioner posts the weekly report</span></span>
+          <input type="checkbox" class="switch" id="reportToggle">
+        </label>
         <div id="notifyMsg" style="font-size:0.75rem;color:var(--dim);margin-top:6px"></div>
       </div>
 
@@ -141,8 +145,8 @@
   </nav>
   <script src="/js/tabbar.js?v=2026-12-21"></script>
 
-  <script src="/js/api.js?v=2026-12-22"></script>
-  <script src="/js/push.js?v=2026-11-28"></script>
+  <script src="/js/api.js?v=2026-12-23"></script>
+  <script src="/js/push.js?v=2026-12-23"></script>
   <script src="/js/whats-new.js?v=2026-12-21"></script>
   <script>
     const form = document.getElementById('form');
@@ -329,9 +333,9 @@
 
     // --- Notification toggles ---
     // Each checkbox tracks whether *this device* gets that kind of push.
-    // Both share one browser subscription: turning either on runs the
+    // They share one browser subscription: turning one on runs the
     // permission prompt + subscription and sets its account flag; turning
-    // one off just clears its flag, unless the other is off too, in which
+    // one off just clears its flag, unless the others are off too, in which
     // case this device is unsubscribed entirely.
     async function initNotifications() {
       const section = document.getElementById('notifySection');
@@ -339,10 +343,12 @@
       const toggles = {
         notify_slate: document.getElementById('notifyToggle'),
         notify_kickoff: document.getElementById('kickoffToggle'),
+        notify_report: document.getElementById('reportToggle'),
       };
       const onMessages = {
         notify_slate: 'Done — you’ll get a notification when the next slate is posted.',
         notify_kickoff: 'Done — you’ll get a reminder an hour before kickoff if you haven’t picked.',
+        notify_report: 'Done — you’ll get a notification when the weekly report is posted.',
       };
 
       let config;
@@ -369,6 +375,7 @@
       for (const [flag, toggle] of Object.entries(toggles)) {
         toggle.checked = !!(config[flag] && sub);
       }
+      // Not notify_report: it starts on for everyone, devices or not.
       if ((config.notify_slate || config.notify_kickoff) && !sub) {
         msg.textContent = 'On for another device. Turn it on here to also get them on this one.';
       }
@@ -381,6 +388,9 @@
             if (toggle.checked) {
               const r = await pushClient.enable(config.public_key, { [flag]: true });
               if (r.ok) {
+                // This device is subscribed now, so every switch that's on
+                // for the account (Weekly report starts on) applies here too.
+                for (const [f, t] of Object.entries(toggles)) if (r.flags && f in r.flags) t.checked = !!r.flags[f];
                 msg.textContent = onMessages[flag];
               } else {
                 toggle.checked = false;

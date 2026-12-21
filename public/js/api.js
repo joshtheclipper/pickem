@@ -18,6 +18,7 @@ const api = {
   },
   get(url) { return this._req('GET', url); },
   post(url, body) { return this._req('POST', url, body); },
+  put(url, body) { return this._req('PUT', url, body); },
   del(url, body) { return this._req('DELETE', url, body); },
 };
 

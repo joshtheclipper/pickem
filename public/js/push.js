@@ -25,8 +25,8 @@ const pushClient = {
 
   // Runs the full opt-in: permission prompt -> service worker -> push
   // subscription -> hand it to the server along with the opt-in `flags` to
-  // set, e.g. { notify_kickoff: true }. Returns { ok: true } or
-  // { ok: false, reason }.
+  // set, e.g. { notify_kickoff: true }. Returns { ok: true, flags } (the
+  // account's opt-in flags now) or { ok: false, reason }.
   async enable(publicKey, flags) {
     if (!this.supported()) return { ok: false, reason: 'unsupported' };
 
@@ -45,8 +45,10 @@ const pushClient = {
       });
     }
 
-    await api.post('/api/push/subscribe', { subscription: sub, ...flags });
-    return { ok: true };
+    // The answer carries every opt-in flag, so the page can show switches
+    // that were already on for the account (Weekly report starts on).
+    const saved = await api.post('/api/push/subscribe', { subscription: sub, ...flags });
+    return { ok: true, flags: saved };
   },
 
   // Tears every opt-in back down. Best-effort: even if unsubscribing the
