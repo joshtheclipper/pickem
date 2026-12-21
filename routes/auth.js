@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const db = require('../db/db');
 const { signToken, requireAuth } = require('../middleware/auth');
+const reports = require('../services/reports');
 
 const router = express.Router();
 
@@ -69,7 +70,7 @@ router.post('/logout', (req, res) => {
 router.get('/me', requireAuth, (req, res) => {
   const row = db
     .prepare(
-      `SELECT u.id, u.username, u.is_admin, u.theme, u.created_at, u.whats_new_seen, u.whats_new_auto, u.hidden_leagues, a.updated_at AS avatar_v
+      `SELECT u.id, u.username, u.is_admin, u.theme, u.created_at, u.whats_new_seen, u.whats_new_auto, u.hidden_leagues, u.report_seen, a.updated_at AS avatar_v
        FROM users u LEFT JOIN user_avatars a ON a.user_id = u.id
        WHERE u.id = ?`
     )
@@ -81,6 +82,8 @@ router.get('/me', requireAuth, (req, res) => {
       is_admin: !!row.is_admin,
       whats_new_auto: !!row.whats_new_auto,
       hidden_leagues: row.hidden_leagues ? row.hidden_leagues.split(',') : [],
+      // The weekly report to pop up, if there's one this player hasn't seen.
+      report_unseen: reports.unseenFor(row),
     },
   });
 });

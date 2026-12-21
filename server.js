@@ -13,6 +13,8 @@ const leaderboardRoutes = require('./routes/leaderboard');
 const adminRoutes = require('./routes/admin');
 const pushRoutes = require('./routes/push');
 const avatarRoutes = require('./routes/avatars');
+const reportRoutes = require('./routes/reports');
+const reports = require('./services/reports');
 const push = require('./services/push');
 const autoSlate = require('./services/autoSlate');
 const { syncAndGrade, footballIsLive } = require('./services/grading');
@@ -49,11 +51,23 @@ app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/avatars', avatarRoutes);
+app.use('/api/reports', reportRoutes);
 
 app.get('/health', (req, res) => res.json({ ok: true }));
 
 app.listen(PORT, () => {
   console.log(`Pick'em app running at http://localhost:${PORT}`);
+});
+
+// Weekly reports the commissioner scheduled go out on the minute. Runs
+// even with DISABLE_CRON: it only touches our own database, and a test
+// server should publish what was scheduled on it.
+cron.schedule('* * * * *', () => {
+  try {
+    reports.tick();
+  } catch (err) {
+    console.error('[reports] tick failed:', err.message);
+  }
 });
 
 // Auto-sync scores so games get graded without anyone needing to click

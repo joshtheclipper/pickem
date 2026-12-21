@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-22c">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-23">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -61,12 +61,15 @@
           <button class="league-tab" data-scope="NCAAB">NCAAB</button>
         </div>
       </div>
-      <div class="seg board-views" id="boardViews" role="group" aria-label="Leaderboard view">
+      <div class="seg full board-views" id="boardViews" role="group" aria-label="Leaderboard view">
         <button type="button" class="seg-opt" data-view="standings" aria-pressed="true">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Standings
         </button>
         <button type="button" class="seg-opt" data-view="weekly" aria-pressed="false">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>By week
+        </button>
+        <button type="button" class="seg-opt" data-view="reports" aria-pressed="false">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6M9 18h3"/></svg>Reports
         </button>
       </div>
       <div id="boardList"></div>
@@ -109,8 +112,9 @@
   </nav>
   <script src="/js/tabbar.js?v=2026-12-21"></script>
 
-  <script src="/js/api.js?v=2026-12-22"></script>
+  <script src="/js/api.js?v=2026-12-23"></script>
   <script src="/js/whats-new.js?v=2026-12-21"></script>
+  <script src="/js/report-view.js?v=2026-12-23"></script>
   <script>
     addLeagueLogos(); // league logos on the Picks and Board tabs
     // League Visibility (Account page): leagues the player hid from the tabs
@@ -167,8 +171,38 @@
       setHiddenLeagues(user.hidden_leagues || []);
       await weeksReady;
       loadGames();
-      WhatsNew.maybeShow(user); // the "What's new" pop-up, once per release
+      // A report opened from its push notification, else the newest one if
+      // this player hasn't seen it; the "What's new" pop-up (once per
+      // release) waits until it's closed.
+      const whatsNew = () => WhatsNew.maybeShow(user);
+      const reportId = initialReport || user.report_unseen;
+      if (reportId) openReport(reportId, whatsNew).catch(whatsNew);
+      else whatsNew();
       if (initialTab === 'board') loadBoard();
+    }
+
+    // Opens a weekly report over the page. If it's the one waiting to pop
+    // up, closing it means it won't pop up again.
+    async function openReport(id, after) {
+      const markSeen = !!me && me.report_unseen === id;
+      await ReportView.openById(id, {
+        me: me && me.id,
+        markSeen,
+        onClose: () => {
+          if (markSeen) {
+            me.report_unseen = null;
+            if (boardData && boardView !== 'reports') renderBoard(); // drop the New badge
+          }
+          if (after) after();
+        },
+      });
+    }
+    // A push tapped while this page is already open (public/sw.js).
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.addEventListener('message', (e) => {
+        const id = e.data && e.data.type === 'open-report' && Number(e.data.id);
+        if (id && me && !ReportView.isOpen()) openReport(id).catch(() => {});
+      });
     }
 
     // Hides the tabs of the player's hidden leagues. If the league on
@@ -230,7 +264,9 @@
     // forcing the Leaderboard tab after the player has switched away from it.
     const initialTabParams = new URLSearchParams(window.location.search);
     const initialTab = initialTabParams.get('tab') === 'board' ? 'board' : 'picks';
-    if (initialTabParams.has('tab')) {
+    // ?report=<id>: a weekly report's push notification, opened in init().
+    const initialReport = Number(initialTabParams.get('report')) || null;
+    if (initialTabParams.has('tab') || initialTabParams.has('report')) {
       history.replaceState(null, '', window.location.pathname);
     }
     show(initialTab);
@@ -1332,12 +1368,17 @@
     // opens their stats underneath it, one at a time.
     const BOARD_VIEW_KEY = 'pickem.boardView';
     let boardView = 'standings';
-    try { if (localStorage.getItem(BOARD_VIEW_KEY) === 'weekly') boardView = 'weekly'; } catch (e) { /* storage off */ }
+    try {
+      const saved = localStorage.getItem(BOARD_VIEW_KEY);
+      if (saved === 'weekly' || saved === 'reports') boardView = saved;
+    } catch (e) { /* storage off */ }
     let boardData = null; // the last /api/leaderboard answer, so switching views doesn't refetch
     let boardSeq = 0;
 
     function syncBoardViews() {
       document.querySelectorAll('#boardViews .seg-opt').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === boardView)));
+      // Reports aren't per league, so the league tabs go while they're shown.
+      document.querySelector('#boardView .tabbar').style.display = boardView === 'reports' ? 'none' : '';
     }
     syncBoardViews();
     document.querySelectorAll('#boardViews .seg-opt').forEach((btn) => {
@@ -1345,7 +1386,9 @@
         boardView = btn.dataset.view;
         try { localStorage.setItem(BOARD_VIEW_KEY, boardView); } catch (e) { /* storage off */ }
         syncBoardViews();
-        if (boardData) renderBoard();
+        if (boardView === 'reports') loadReports();
+        else if (boardData) renderBoard();
+        else loadBoard();
       });
     });
 
@@ -1495,8 +1538,74 @@
         boardList.innerHTML = '<div class="empty" style="margin-top:14px">No players yet.</div>';
         return;
       }
-      boardList.innerHTML = winnerCardHtml(weekly_winner) + (boardView === 'weekly' ? weeklyHtml(boardData) : standingsHtml(boardData));
+      boardList.innerHTML = latestReportHtml() + winnerCardHtml(weekly_winner) + (boardView === 'weekly' ? weeklyHtml(boardData) : standingsHtml(boardData));
     }
+
+    // --- Weekly reports on the Leaderboard ---
+    // The newest one sits above the standings for a week after it's
+    // published; the Reports view lists them all.
+    let reportsList = null; // GET /api/reports, newest first
+    const LATEST_REPORT_MS = 7 * 24 * 60 * 60 * 1000;
+    const reportDate = (r) => parseDbUtc(r.published_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+
+    function latestReportHtml() {
+      const r = reportsList && reportsList[0];
+      if (!r || Date.now() - parseDbUtc(r.published_at).getTime() > LATEST_REPORT_MS) return '';
+      const isNew = me && me.report_unseen === r.id;
+      return `
+        <button type="button" class="rp-latest" data-report="${r.id}">
+          <span class="rp-latest-badge" aria-hidden="true">‼️</span>
+          <span class="rp-latest-main">
+            <span class="rp-latest-k">Weekly report · No. ${r.number}${isNew ? ' <span class="rp-new">New</span>' : ''}</span>
+            <span class="rp-latest-t">${escapeHtml(r.title)}</span>
+            ${r.subtitle ? `<span class="rp-latest-s">${escapeHtml(r.subtitle)}</span>` : ''}
+          </span>
+          <span class="rp-latest-go">Read</span>
+        </button>`;
+    }
+
+    function reportsHtml(list) {
+      if (!list.length) {
+        return '<div class="empty" style="margin-top:14px">No weekly reports yet. When the commissioner posts one, it’ll be here.</div>';
+      }
+      return `<div class="rp-list">${list
+        .map((r) => `
+          <button type="button" class="rp-item" data-report="${r.id}">
+            <div class="rp-item-top"><span class="rp-item-no">No. ${r.number}</span>${me && me.report_unseen === r.id ? '<span class="rp-new">New</span>' : ''}<span class="rp-item-date">${reportDate(r)}</span></div>
+            <div class="rp-item-t">${escapeHtml(r.title)}</div>
+            ${r.subtitle ? `<div class="rp-item-s">${escapeHtml(r.subtitle)}</div>` : ''}
+            ${r.excerpt ? `<div class="rp-item-x">${escapeHtml(r.excerpt)}</div>` : ''}
+            ${r.reactions.length ? `<div class="rp-item-r">${r.reactions.map((x) => `<span>${x.emoji} ${x.count}</span>`).join('')}</div>` : ''}
+          </button>`)
+        .join('')}</div>`;
+    }
+
+    async function loadReports() {
+      const seq = ++boardSeq;
+      const boardList = document.getElementById('boardList');
+      if (!reportsList) boardList.innerHTML = '<div class="empty" style="margin-top:14px">Loading…</div>';
+      else boardList.innerHTML = reportsHtml(reportsList);
+      try {
+        const { reports } = await api.get('/api/reports');
+        if (seq !== boardSeq) return;
+        reportsList = reports;
+        boardList.innerHTML = reportsHtml(reports);
+      } catch (err) {
+        if (seq !== boardSeq) return;
+        boardList.innerHTML = `<div class="error-msg" style="margin-top:14px">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    document.getElementById('boardList').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-report]');
+      if (!card) return;
+      card.disabled = true;
+      openReport(Number(card.dataset.report), () => {
+        if (boardView === 'reports') loadReports(); // reactions may have changed
+      })
+        .catch((err) => alert(err.message))
+        .finally(() => { card.disabled = false; });
+    });
 
     // One stats panel open at a time; tapping the open row closes it.
     document.getElementById('boardList').addEventListener('click', (e) => {
@@ -1514,13 +1623,18 @@
     });
 
     async function loadBoard() {
+      if (boardView === 'reports') return loadReports();
       const seq = ++boardSeq;
       const boardList = document.getElementById('boardList');
       boardList.innerHTML = '<div class="empty" style="margin-top:14px">Loading…</div>';
       const qs = boardScope === 'overall' ? '' : `?league=${boardScope}`;
       try {
-        const data = await api.get(`/api/leaderboard${qs}`);
+        const [data, reports] = await Promise.all([
+          api.get(`/api/leaderboard${qs}`),
+          api.get('/api/reports').catch(() => null), // just for the latest-report card
+        ]);
         if (seq !== boardSeq) return; // a newer scope took over
+        if (reports) reportsList = reports.reports;
         boardData = data;
         renderBoard();
       } catch (err) {

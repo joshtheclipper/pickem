@@ -1,5 +1,5 @@
-// Web Push notifications: "a new slate has been posted" and
-// "kickoff in an hour and you haven't picked" reminders.
+// Web Push notifications: "a new slate has been posted", "kickoff in an
+// hour and you haven't picked" reminders, and new weekly reports.
 //
 // Entirely optional: with no VAPID keys in the environment, `enabled` is
 // false, every function here is a no-op, and the Account page hides its
@@ -236,6 +236,22 @@ async function notifyAdmins({ title, body, url = '/admin.html' }) {
   return sendToSubs(subs, { title, body, url, tag: 'pickem-autoslate' });
 }
 
+// A weekly report just went live (services/reports.js, which makes sure
+// this runs once per report). To every player with the Weekly report
+// switch on, except the commissioner who wrote it. Tapping it opens the
+// report.
+async function notifyReportPublished({ id, authorId, title, body }) {
+  if (!enabled) return { sent: 0, skipped: 'disabled' };
+  const subs = db
+    .prepare(
+      `SELECT ps.id, ps.endpoint, ps.p256dh, ps.auth
+       FROM push_subscriptions ps JOIN users u ON u.id = ps.user_id
+       WHERE u.notify_report = 1 AND u.id != ?`
+    )
+    .all(authorId || 0);
+  return sendToSubs(subs, { title, body, url: `/index.html?report=${id}`, tag: `pickem-report-${id}` });
+}
+
 // --- Pick reminders from the commissioner ---
 // The commissioner taps a name in a game's or prop's "Waiting on" list to
 // nudge that player. Goes to all of the player's devices, whatever their
@@ -293,6 +309,7 @@ module.exports = {
   sendPickNudge,
   NUDGE_COOLDOWN_MS,
   notifyAdmins,
+  notifyReportPublished,
   publicKey: PUBLIC_KEY,
   saveSubscription,
   removeSubscription,
