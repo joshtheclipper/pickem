@@ -33,8 +33,6 @@
   --cold: #6cb4ff;
   --cold-soft: rgba(108, 180, 255, 0.16);
   --you: #141b12;
-  --heat-2: rgba(200, 245, 60, 0.22);
-  --heat-1: rgba(200, 245, 60, 0.11);
   --winner-line: #2f3d1a;
   --bar: #1a2128;
   --bar-line: #2d3842;
@@ -96,8 +94,6 @@
   --cold: #1f6fd1;
   --cold-soft: #e2eefc;
   --you: #f5fce3;
-  --heat-2: #d9f39a;
-  --heat-1: #eef9d4;
   --winner-line: #cfe89a;
   --bar: #0e1318;
   --bar-line: #0e1318;
@@ -782,7 +778,9 @@ button.waiting-chip { font-family: inherit; cursor: pointer; -webkit-tap-highlig
 .st-bars { direction: ltr; display: grid; grid-auto-flow: column; grid-auto-columns: 26px; align-items: end; height: 76px; }
 .st-bar { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
 .st-bar-val { font-family: var(--font-display); font-weight: 700; font-size: 11px; line-height: 1; color: var(--dim); }
+.st-bar-track { display: flex; align-items: flex-end; width: 12px; height: 40px; border-radius: 3px 3px 1px 1px; background: var(--surface2); box-shadow: inset 0 0 0 1px var(--line); }
 .st-bar-fill { width: 12px; border-radius: 3px 3px 1px 1px; background: var(--ini); }
+.st-chart-head em { font-style: normal; font-weight: 700; letter-spacing: 0; text-transform: none; margin-left: 4px; }
 .st-bar-wk { font-size: 9px; font-weight: 800; color: var(--dim); white-space: nowrap; }
 .st-bar.top .st-bar-val { color: var(--accent-text); }
 .st-bar.top .st-bar-fill { background: var(--accent); }
@@ -826,14 +824,25 @@ button.waiting-chip { font-family: inherit; cursor: pointer; -webkit-tap-highlig
 .wk-total thead th { text-align: center; }
 .wk-total td { font-size: 1.1875rem; }
 .h-top { background: var(--accent); color: var(--on-accent); }
-.h-hi { background: var(--heat-2); }
-.h-mid { background: var(--heat-1); }
-.h-lo, .h-none { color: var(--dim); }
+/* Points by week: red below the week's middle, green above it. */
+.h-g3 { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+.h-g2 { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.h-g1 { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.h-r1 { background: color-mix(in srgb, var(--red) 12%, transparent); }
+.h-r2 { background: color-mix(in srgb, var(--red) 24%, transparent); }
+.h-r3 { background: color-mix(in srgb, var(--red) 38%, transparent); }
+.h-none { color: var(--dim); }
+/* Lime is pale on white, so the light theme's greens go deeper. */
+:root[data-theme="light"] .h-g3 { background: color-mix(in srgb, var(--accent) 62%, transparent); }
+:root[data-theme="light"] .h-g2 { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+:root[data-theme="light"] .h-g1 { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .wk-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 12px; font-size: 0.75rem; font-weight: 700; color: var(--dim); }
 .wk-legend span { display: flex; align-items: center; gap: 6px; }
 .wk-legend i { width: 14px; height: 14px; border-radius: 4px; }
-.wk-legend i.h-lo { box-shadow: inset 0 0 0 1px var(--line2); }
-.wk-legend i.h-mid { box-shadow: inset 0 0 0 1px var(--line2); }
+.wk-legend .wk-scale { gap: 3px; }
+.wk-legend .wk-scale i:first-of-type { margin-left: 4px; }
+.wk-legend .wk-scale i:last-of-type { margin-right: 4px; }
+.wk-legend i.h-n { box-shadow: inset 0 0 0 1px var(--line2); }
 
 .move { font-size: 0.7rem; font-weight: 800; white-space: nowrap; }
 .move.up { color: var(--up); }

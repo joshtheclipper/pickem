@@ -53,8 +53,9 @@ function tally(items) {
 //   movement  - places gained (+) or lost (-) since before the latest
 //               graded week in each league; null when there's no prior week
 //   by_week   - this season's points per week, lined up with `weeks`
-// plus top-level `weeks` (see weeklyPoints) and weekly_winner for the most
-// recently completed week.
+// plus top-level `weeks` (see weeklyPoints) and weekly_winner: for one league,
+// its most recently completed week; for Overall, the latest calendar week
+// that's over, across every league (overallWeekWinner).
 function leaderboard({ league, week, year } = {}) {
 
   const gameConditions = [];
@@ -174,7 +175,51 @@ function leaderboard({ league, week, year } = {}) {
     by_week: pointsByWeek.get(r.user_id) || weeks.map(() => null),
   }));
 
-  return { leaderboard, weeks, weekly_winner: weeklyWinner({ league, year }) };
+  const weekly_winner = league || week ? weeklyWinner({ league, year }) : overallWeekWinner(items, weeks, rows);
+  return { leaderboard, weeks, weekly_winner };
+}
+
+// Overall's weekly winner: whoever scored the most points, across every
+// league, in the latest calendar week that's over (the same weeks as the
+// "By week" view). Same tiebreak as the standings (more correct picks); a
+// full tie shares it. `items` are the graded picks with their times (ms),
+// `weeks` comes from weeklyPoints(), `rows` the players (names, photos).
+function overallWeekWinner(items, weeks, rows) {
+  const done = weeks.filter((w) => w.end <= Date.now());
+  const w = done[done.length - 1];
+  if (!w) return null;
+
+  const scores = new Map();
+  for (const it of items) {
+    if (it.ms < w.start || it.ms >= w.end) continue;
+    const s = scores.get(it.user_id) || { user_id: it.user_id, points: 0, correct: 0, graded: 0 };
+    s.graded += 1;
+    if (it.is_correct === 1) {
+      s.correct += 1;
+      s.points += it.points;
+    }
+    scores.set(it.user_id, s);
+  }
+  const ranked = [...scores.values()].sort((a, b) => b.points - a.points || b.correct - a.correct);
+  if (!ranked.length || !ranked[0].points) return null;
+
+  const top = ranked[0];
+  const people = new Map(rows.map((r) => [r.user_id, r]));
+  const winners = ranked.filter((s) => s.points === top.points && s.correct === top.correct);
+  return {
+    league: null,
+    week: w.week,
+    start: w.start,
+    end: w.end,
+    points: top.points,
+    correct: top.correct,
+    graded: top.graded,
+    winners: winners.map(({ user_id }) => ({
+      user_id,
+      username: people.get(user_id) ? people.get(user_id).username : 'Someone',
+      avatar_v: people.get(user_id) ? people.get(user_id).avatar_v : null,
+    })),
+  };
 }
 
 // Overall's weeks are calendar weeks, since the leagues' own week numbers

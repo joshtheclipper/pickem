@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-23">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-23c">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -1353,7 +1353,7 @@
         <div class="winner-card">
           <div class="winner-stack">${faces}</div>
           <div style="min-width:0;flex:1">
-            <div class="winner-label">${ICON_CROWN(14)}${w.league} ${weekShort(w.league, w.season_year, w.week)} winner${w.winners.length > 1 ? 's' : ''}</div>
+            <div class="winner-label">${ICON_CROWN(14)}${w.league ? `${w.league} ${weekShort(w.league, w.season_year, w.week)}` : `Week ${w.week}`} winner${w.winners.length > 1 ? 's' : ''}</div>
             <div class="winner-name">${names}</div>
           </div>
           <div class="winner-score">
@@ -1445,21 +1445,24 @@
       if (!played.length) {
         return `<div class="st-tiles">${tiles}</div><div class="st-none">No graded weeks yet this season.</div>`;
       }
-      const scale = Math.max(1, ...tops);
+      // Each bar is measured against that week's top score, not a fixed
+      // scale: weeks with more games on the slate score higher for
+      // everyone, so a full bar means "matched the week's best".
       const bars = weeks
         .map((w, i) => {
           const v = r.by_week[i];
           const top = v != null && v > 0 && v === tops[i];
-          const h = v == null ? 0 : Math.max(2, Math.round((v / scale) * 40));
-          return `<div class="st-bar${top ? ' top' : ''}" title="${escapeHtml(weekTitle(w))}: ${v == null ? 'no picks' : `${v} pts`}">
-              <span class="st-bar-val">${v == null ? '–' : v}</span><span class="st-bar-fill" style="height:${h}px"></span><span class="st-bar-wk">W${w.week}</span>
+          const h = v == null ? 0 : Math.max(2, Math.round((v / Math.max(1, tops[i])) * 40));
+          const tip = v == null ? 'no picks' : `${v} pts${top ? ', won the week' : ` (top: ${tops[i]})`}`;
+          return `<div class="st-bar${top ? ' top' : ''}" title="${escapeHtml(weekTitle(w))}: ${tip}">
+              <span class="st-bar-val">${v == null ? '–' : v}</span><span class="st-bar-track"><span class="st-bar-fill" style="height:${h}px"></span></span><span class="st-bar-wk">W${w.week}</span>
             </div>`;
         })
         .join('');
       const avg = played.reduce((s, x) => s + x.v, 0) / played.length;
       return `
         <div class="st-tiles">${tiles}</div>
-        <div class="st-chart-head"><span>Points by week</span><span>${avg.toFixed(1)} a week</span></div>
+        <div class="st-chart-head"><span>Points by week <em>vs. the week’s top score</em></span><span>${avg.toFixed(1)} a week</span></div>
         <div class="st-chart"><div class="st-bars" style="width:${weeks.length * 26}px">${bars}</div></div>`;
     }
 
@@ -1499,12 +1502,19 @@
       if (!data.weeks.length) return '<div class="empty" style="margin-top:14px">No graded weeks yet this season.</div>';
       const marks = boardMarks(rows);
       const tops = weekTops(data);
+      // Each score's place in that week's range, among the players who
+      // picked: the week's low is the deepest red, the middle is plain, and
+      // the high end is the deepest green; the winner gets the solid fill.
+      // Measured against the range rather than the top score, so a week
+      // where everyone's close still spreads out.
+      const lows = data.weeks.map((_, i) => Math.min(...rows.map((r) => (r.by_week[i] == null ? Infinity : r.by_week[i]))));
+      const HEAT = ['h-r3', 'h-r2', 'h-r1', 'h-n', 'h-g1', 'h-g2', 'h-g3'];
       const heat = (v, i) => {
         if (v == null) return 'h-none';
         if (v > 0 && v === tops[i]) return 'h-top';
-        if (v >= tops[i] * 0.8) return 'h-hi';
-        if (v >= tops[i] * 0.6) return 'h-mid';
-        return 'h-lo';
+        const span = tops[i] - lows[i];
+        if (span <= 0) return 'h-n';
+        return HEAT[Math.round(((v - lows[i]) / span) * (HEAT.length - 1))];
       };
       const rowCls = (r, i) => `${me && r.user_id === me.id ? 'is-you' : ''}${isLast(marks, i) ? ' is-last' : ''}`;
       const names = rows
@@ -1526,8 +1536,8 @@
           <table class="wk-total"><thead><tr><th scope="col">Total</th></tr></thead><tbody>${totals}</tbody></table>
         </div>
         <div class="wk-legend">
-          <span><i class="h-top"></i>Won the week</span><span><i class="h-hi"></i>80%+ of the top score</span>
-          <span><i class="h-mid"></i>60–79%</span><span><i class="h-lo"></i>Under 60%</span>
+          <span><i class="h-top"></i>Won the week</span>
+          <span class="wk-scale">Week’s low${HEAT.map((c) => `<i class="${c}"></i>`).join('')}Week’s high</span>
         </div>`;
     }
 
