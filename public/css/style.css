@@ -1401,7 +1401,6 @@ body.wn-open { overflow: hidden; }
 .wn-btn { flex: 1; min-height: 46px; border: 0; border-radius: 12px; font-weight: 800; font-size: 0.92rem; cursor: pointer; }
 .wn-btn.ghost { background: var(--surface2); color: var(--text); }
 .wn-btn.go { background: var(--accent); color: var(--on-accent); }
-.wn-hint { margin-top: 10px; text-align: center; font-size: 0.68rem; font-weight: 700; color: var(--faint); }
 .wn-hide { display: flex; align-items: center; gap: 10px; width: 100%; margin: 14px 0 6px; padding: 12px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line2); color: var(--text); text-align: left; cursor: pointer; }
 .wn-box { width: 22px; height: 22px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 2px solid var(--line2); }
 .wn-box.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
@@ -1441,6 +1440,70 @@ body.wn-open { overflow: hidden; }
 .wn-wk i.W { background: var(--accent-soft); color: var(--accent-text); }
 .wn-wk i.L { background: var(--red-soft); color: var(--down); }
 .wn-wk em { font-style: normal; font-size: 0.52rem; letter-spacing: 0.1em; text-transform: uppercase; border: 1px dashed var(--line2); border-radius: 4px; padding: 1px 5px; color: var(--faint); }
+.wn-for { margin: 16px 0 0; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cyan); }
+.wn-title.after-for { margin-top: 4px; }
+.wn-art.bottom { justify-content: flex-end; }
+/* December 2026 cards */
+.wn-rp {
+  padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line2);
+  background:
+    radial-gradient(130% 110% at 100% 0%, color-mix(in srgb, var(--accent) 26%, transparent) 0%, transparent 58%),
+    repeating-linear-gradient(-45deg, transparent 0 9px, color-mix(in srgb, var(--accent) 6%, transparent) 9px 10px),
+    var(--surface);
+}
+.wn-rp-k { display: block; font-size: 0.56rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-text); }
+.wn-rp-t { display: block; margin-top: 5px; font-family: var(--font-display); font-weight: 700; font-style: italic; font-size: 1.9rem; line-height: 0.95; text-transform: uppercase; color: var(--text); }
+.wn-rp-s { display: block; margin-top: 3px; font-size: 0.68rem; font-weight: 700; color: var(--dim); }
+.wn-reacts { display: flex; gap: 6px; }
+.wn-reacts span { padding: 4px 10px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--line2); font-size: 0.78rem; font-weight: 800; color: var(--text); }
+.wn-reacts span.on { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-text); }
+.wn-ghost { height: 11px; border-radius: 6px; background: var(--surface2); }
+.wn-tabs { display: flex; justify-content: space-around; margin-top: 6px; padding: 8px 4px 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line2); }
+.wn-tabs span { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 0.62rem; font-weight: 800; color: var(--dim); }
+.wn-tabs i { display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 26px; border-radius: 999px; }
+.wn-tabs .on { color: var(--text); }
+.wn-tabs .on i { background: var(--accent); color: var(--on-accent); }
+.wn-stand { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 9px; background: var(--surface2); font-size: 0.78rem; font-weight: 800; color: var(--text); }
+.wn-stand .wn-r { font-family: var(--font-display); font-size: 1.1rem; }
+.wn-stand.last { background: var(--red-soft); color: var(--down); }
+.wn-lr { width: 18px; text-align: center; font-family: var(--font-display); font-size: 1rem; }
+.wn-up, .wn-dn { font-size: 0.62rem; font-weight: 800; }
+.wn-up { color: var(--up); }
+.wn-dn { color: var(--down); }
+.wn-grid { display: grid; grid-template-columns: 64px repeat(4, minmax(0, 1fr)); gap: 3px; }
+.wn-grid span { height: 28px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-family: var(--font-display); font-weight: 700; font-size: 1rem; color: var(--text); }
+.wn-grid .hd { height: 18px; font-family: var(--font-body); font-size: 0.6rem; font-weight: 800; color: var(--dim); }
+.wn-grid .nm { justify-content: flex-start; font-family: var(--font-body); font-size: 0.7rem; font-weight: 800; }
+.wn-grid .h-top { color: var(--on-accent); }
+.wn-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 2px; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.wn-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--line2); color: var(--text); font-size: 0.72rem; letter-spacing: 0; text-transform: none; }
+.wn-chip.sent { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent-border); }
+.wn-swrow { display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: 9px; background: var(--surface2); font-size: 0.8rem; font-weight: 800; color: var(--text); }
+.wn-swrow.off { color: var(--dim); }
+.wn-sw { position: relative; margin-left: auto; width: 34px; height: 20px; border-radius: 999px; background: var(--sw-off); }
+.wn-sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.wn-sw.on { background: var(--accent); }
+.wn-sw.on::after { left: 17px; background: #0a0d10; }
+.wn-note { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line2); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2); }
+.wn-note img { width: 30px; height: 30px; flex-shrink: 0; border-radius: 8px; }
+.wn-note > span { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.wn-note b, .wn-note span span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wn-note b { font-size: 0.74rem; font-weight: 800; color: var(--text); }
+.wn-note span span { font-size: 0.68rem; font-weight: 600; color: var(--dim); }
+.wn-weekcard { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line2); }
+.wn-weekcard .wn-cap { display: block; color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.56rem; font-weight: 800; }
+.wn-weekcard b { display: block; font-family: var(--font-display); font-size: 1.05rem; color: var(--text); }
+.wn-tag2 { padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: 0.6rem; font-weight: 800; }
+.wn-tag2.wait { background: var(--orange-soft); color: var(--orange); }
+.wn-tile, .wn-sec { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 9px; background: var(--surface2); font-size: 0.74rem; font-weight: 800; color: var(--text); }
+.wn-tile i, .wn-sec i { width: 16px; height: 16px; border-radius: 5px; background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-border); }
+.wn-tile .wn-r { color: var(--dim); font-size: 1rem; }
+.wn-sec .wn-r { color: var(--faint); font-size: 0.66rem; letter-spacing: 0.04em; }
+.wn-sec.hid { opacity: 0.5; }
+.wn-pubs { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
+.wn-pubs span { padding: 5px 14px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 0.72rem; font-weight: 800; }
+.wn-pubs span.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line2); }
+.wn-quick { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 0.78rem; font-weight: 800; }
 .wn-swipecard { position: absolute; left: 14px; top: 26px; width: 210px; height: 120px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line2); transform: translateX(-34px) rotate(-2deg); opacity: 0.7; }
 .wn-pill { position: absolute; right: 14px; top: 64px; padding: 8px 14px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; }
 .wn-finger { position: absolute; left: 150px; top: 98px; width: 34px; height: 34px; border-radius: 50%; background: rgba(238, 243, 246, 0.25); border: 2px solid rgba(238, 243, 246, 0.6); }
