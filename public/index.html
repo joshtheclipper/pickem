@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Pick'em Challenge</title>
 <meta name="theme-color" content="#12171c">
 <!-- theme.js sets data-theme on <html> before first paint; the inline style
@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-21c">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-22c">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -100,16 +100,16 @@
   </div>
 
   <!-- Bottom tab bar, the same on every page. tabbar.js shows the Admin
-       tab for admins (cached on this device so it doesn't pop in late). -->
+       tab for the commissioner (cached on this device so it doesn't pop in late). -->
   <nav class="tabnav" aria-label="Main">
     <a href="/index.html" id="tabPicks" class="tabnav-item active" aria-current="page"><span class="tabnav-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="4" width="15" height="17" rx="2.5"/><path d="M9 2.8h6v3H9z"/><path d="M8.5 13.2l2.4 2.4 4.6-4.8"/></svg></span><span class="tabnav-t">Picks</span></a>
     <a href="/index.html?tab=board" id="tabBoard" class="tabnav-item"><span class="tabnav-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 3.5h9v5.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 5.5H4.5a3 3 0 0 0 3.4 4.4M16.5 5.5h3a3 3 0 0 1-3.4 4.4"/><path d="M12 13.5v3.5M8 20.5h8M9.5 17h5"/></svg></span><span class="tabnav-t">Leaderboard</span></a>
     <a href="/account.html" id="tabAccount" class="tabnav-item"><span class="tabnav-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span><span class="tabnav-t">Settings</span></a>
-    <a href="/admin.html" id="tabAdmin" class="tabnav-item" hidden><span class="tabnav-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></svg></span><span class="tabnav-t">Admin</span></a>
+    <a href="/admin.html" id="tabAdmin" class="tabnav-item" hidden><span class="tabnav-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></svg></span><span class="tabnav-t">Commish</span></a>
   </nav>
   <script src="/js/tabbar.js?v=2026-12-21"></script>
 
-  <script src="/js/api.js?v=2026-12-21"></script>
+  <script src="/js/api.js?v=2026-12-22"></script>
   <script src="/js/whats-new.js?v=2026-12-21"></script>
   <script>
     addLeagueLogos(); // league logos on the Picks and Board tabs
@@ -469,7 +469,7 @@
         ...spreads.map((p) => ({ at: p.game.start_time, kind: 1, id: p.id, render: () => cardFor(`p:${p.id}`, p, renderSpreadProp) })),
       ];
       if (items.length === 0) {
-        gamesList.innerHTML = `<div class="empty">No games selected yet for ${league} ${weekText(league, year, week)}.<br>Check back once the admin sets the slate.</div>`;
+        gamesList.innerHTML = `<div class="empty">No games selected yet for ${league} ${weekText(league, year, week)}.<br>Check back once the commissioner sets the slate.</div>`;
         return;
       }
       // Same kickoff: the straight pick first, then the spread.
@@ -664,7 +664,7 @@
     // props pass their `question` and leave out the matchup button.
     // `island` (a username): an island pick, that player the only one right.
     function pickCardHtml(metaLeft, rows, { situation = '', edited = false, island = null, question = '', matchup = true } = {}) {
-      const picksLabel = (edited ? 'Everyone’s picks. An admin changed your pick.' : 'Everyone’s picks')
+      const picksLabel = (edited ? 'Everyone’s picks. The commissioner changed your pick.' : 'Everyone’s picks')
         + (island ? `${edited ? '' : '.'} Island pick: only ${island} got it right.` : '');
       return `
         <div class="game-meta with-icons">
@@ -725,15 +725,15 @@
         setDrawer(panel, open, { instant: !fromTap, card: fromTap ? card : null });
         if (!open || loaded) return;
         const note = myEditedAt !== undefined
-          ? `<div class="pick-row picks-edited-note"><span>An admin changed your pick</span>${adminEditedBadgeHtml(myEditedAt, true)}</div>`
+          ? `<div class="pick-row picks-edited-note"><span>The commissioner changed your pick</span>${adminEditedBadgeHtml(myEditedAt, true)}</div>`
           : '';
         if (keepHtml === null) fillPanel(panel, '<div class="empty" style="padding:10px">Loading…</div>');
         const opts = { reveal: fromTap };
         try {
-          const { picks, waiting = [], closed = false } = await api.get(url);
+          const { picks, waiting = [], closed = false, can_remind: canRemind = false } = await api.get(url);
           loaded = true;
           if (picks.length === 0) {
-            fillPanel(panel, `${note}<div class="empty" style="padding:10px">${emptyText}</div>${waitingHtml(waiting, closed)}`, opts);
+            fillPanel(panel, `${note}<div class="empty" style="padding:10px">${emptyText}</div>${waitingHtml(waiting, closed, canRemind)}`, opts);
             return;
           }
           fillPanel(panel, (el) => {
@@ -748,7 +748,7 @@
               r.innerHTML = `<span class="pick-row-who">${avatarHtml(row, 26)}<span>${escapeHtml(row.username)}${isle}</span></span><span class="pick-row-team">${adminMark}${escapeHtml(labelFor(row))}</span>`;
               el.appendChild(r);
             });
-            el.insertAdjacentHTML('beforeend', waitingHtml(waiting, closed));
+            el.insertAdjacentHTML('beforeend', waitingHtml(waiting, closed, canRemind));
           }, opts);
         } catch (err) {
           fillPanel(panel, note + (err.status === 403
@@ -757,6 +757,10 @@
         }
       };
       btn.addEventListener('click', () => toggle());
+      panel.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-remind]');
+        if (chip) sendReminder(chip, url);
+      });
       card._reopenPicks = (keepHtml) => toggle({ fromTap: false, keepHtml });
       onDrawerClose(panel, () => { if (drawerOpen(panel)) toggle(); scrollBack(card, panel); });
     }
@@ -764,13 +768,57 @@
     // Under the picks list: everyone with no pick yet, as small name chips.
     // "Waiting on" while picks are open; once the game kicks off (or the prop
     // locks) it's too late, so it reads "No pick".
-    function waitingHtml(waiting, closed) {
+    // For the commissioner (canRemind) the chips are buttons: tap one to push
+    // that player a reminder. A bell marks who can get one, a check who
+    // already got one this hour, a crossed-out bell who has notifications off.
+    const REMIND_IC = {
+      bell: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/></svg>',
+      sent: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+      off: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8M10 21h4M4 4l16 16"/></svg>',
+    };
+    function remindChipHtml(u) {
+      const state = u.nudged ? 'sent' : u.can_notify ? 'bell' : 'off';
+      const label = u.nudged ? `Reminded ${u.username} this hour` : u.can_notify ? `Send ${u.username} a reminder` : `${u.username} has notifications off`;
+      return `<button type="button" class="waiting-chip remind ${state}" data-remind="${u.user_id}" data-name="${escapeHtml(u.username)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">`
+        + `${avatarHtml(u, 20)}<span>${escapeHtml(u.username)}</span><span class="remind-ic">${REMIND_IC[state]}</span></button>`;
+    }
+    function waitingHtml(waiting, closed, canRemind = false) {
       if (!waiting.length) return '';
-      const chips = waiting.map((u) => `<span class="waiting-chip">${avatarHtml(u, 20)}<span>${escapeHtml(u.username)}</span></span>`).join('');
+      const chips = waiting.map((u) => (canRemind
+        ? remindChipHtml(u)
+        : `<span class="waiting-chip">${avatarHtml(u, 20)}<span>${escapeHtml(u.username)}</span></span>`)).join('');
       return `<div class="waiting${closed ? ' closed' : ''}">
-          <div class="waiting-head">${closed ? 'No pick' : 'Waiting on'} <span class="waiting-n">${waiting.length}</span></div>
+          <div class="waiting-head">${closed ? 'No pick' : 'Waiting on'} <span class="waiting-n">${waiting.length}</span>${canRemind ? '<span class="waiting-hint">Tap a name to remind them</span>' : ''}</div>
           <div class="waiting-chips">${chips}</div>
+          ${canRemind ? '<div class="waiting-note" role="status"></div>' : ''}
         </div>`;
+    }
+
+    // The commissioner tapped a name in "Waiting on". url is the panel's
+    // /api/games/:id/picks or /api/props/:id/picks, which says what the
+    // reminder is about.
+    async function sendReminder(chip, url) {
+      const [, what, id] = url.match(/\/api\/(games|props)\/(\d+)\/picks/) || [];
+      if (!what || chip.disabled) return;
+      const name = chip.dataset.name;
+      const note = chip.closest('.waiting').querySelector('.waiting-note');
+      const say = (text, ok = false) => { note.textContent = text; note.classList.toggle('ok', ok); };
+      if (chip.classList.contains('sent')) { say(`You already reminded ${name} in the last hour.`); return; }
+      if (chip.classList.contains('off')) { say(`${name} hasn’t turned on notifications, so a reminder can’t reach them.`); return; }
+      if (!window.confirm(`Send ${name} a reminder to make this pick?`)) return;
+      chip.disabled = true;
+      try {
+        await api.post('/api/admin/remind', { kind: what === 'games' ? 'game' : 'prop', id: Number(id), user_id: Number(chip.dataset.remind) });
+        chip.classList.replace('bell', 'sent');
+        chip.querySelector('.remind-ic').innerHTML = REMIND_IC.sent;
+        chip.title = `Reminded ${name} this hour`;
+        chip.setAttribute('aria-label', chip.title);
+        say(`Reminder sent to ${name}.`, true);
+      } catch (err) {
+        say(err.message);
+      } finally {
+        chip.disabled = false;
+      }
     }
 
     // --- Panels slide open and shut ---

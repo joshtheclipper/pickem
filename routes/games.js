@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db/db');
 const { requireAuth } = require('../middleware/auth');
+const push = require('../services/push');
 const { fetchCurrentWeek, fetchScoreboard, fetchTeamSchedule, fetchWeekNames, ncaabSeasonYearFor, alignToSavedSides } = require('../services/espn');
 
 const router = express.Router();
@@ -161,7 +162,15 @@ router.get('/:id/picks', requireAuth, (req, res) => {
     )
     .all(req.params.id);
 
-  res.json({ picks, waiting, closed: gameLocked });
+  // The commissioner can send anyone still waiting a reminder (see
+  // POST /api/admin/remind), so they also learn who can get one.
+  const commish = !!req.user.is_admin && !gameLocked;
+  res.json({
+    picks,
+    waiting: commish ? push.annotateWaiting('game', game.id, waiting) : waiting,
+    closed: gameLocked,
+    can_remind: commish && push.enabled,
+  });
 });
 
 // Team schedules for the "View matchup" panel, cached per team the same

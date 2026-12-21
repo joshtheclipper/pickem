@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db/db');
 const { requireAuth } = require('../middleware/auth');
 const { islands } = require('./games');
+const push = require('../services/push');
 
 const router = express.Router();
 
@@ -206,7 +207,15 @@ router.get('/:id/picks', requireAuth, (req, res) => {
     )
     .all(req.params.id);
 
-  res.json({ picks, waiting, closed: propLocked });
+  // The commissioner's reminder info: see GET /api/games/:id/picks.
+  const commish = !!req.user.is_admin && !propLocked;
+  res.json({
+    picks,
+    waiting: commish ? push.annotateWaiting('prop', prop.id, waiting) : waiting,
+    closed: propLocked,
+    can_remind: commish && push.enabled,
+  });
 });
 
 module.exports = router;
+module.exports.isPropLocked = isPropLocked;

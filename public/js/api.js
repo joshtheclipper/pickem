@@ -80,8 +80,8 @@ function formatAdminEdit(editedAt) {
 function adminEditedBadgeHtml(editedAt, inline = false) {
   const { when, rel } = formatAdminEdit(editedAt);
   return `<span class="admin-edit-anchor${inline ? ' pop-below' : ''}">` +
-    `<button type="button" class="admin-edited-badge${inline ? ' admin-edited-badge-inline' : ''}" aria-expanded="false">Admin-edited</button>` +
-    `<span class="admin-edit-pop" hidden><span class="admin-edit-pop-k">Changed by an admin</span>` +
+    `<button type="button" class="admin-edited-badge${inline ? ' admin-edited-badge-inline' : ''}" aria-expanded="false">Edited</button>` +
+    `<span class="admin-edit-pop" hidden><span class="admin-edit-pop-k">Changed by the commissioner</span>` +
     `<span class="admin-edit-pop-when">${escapeHtml(when)}</span>${rel ? `<span class="admin-edit-pop-rel">${rel}</span>` : ''}</span>` +
     `</span>`;
 }
