@@ -29,6 +29,7 @@ async function requireLogin() {
     window.location.href = '/login.html';
     return null;
   }
+  if (window.pickemNav) window.pickemNav.setAdmin(!!user.is_admin);
   // The account's saved color mode wins over this device's cached one.
   if (window.pickemTheme && user.theme && user.theme !== window.pickemTheme.pref) {
     window.pickemTheme.set(user.theme);

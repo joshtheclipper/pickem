@@ -81,7 +81,7 @@
 /* --- Floating action bars (stackable — game-selection save + pick-edit save) --- */
 .floating-bars-stack {
   position: fixed;
-  bottom: 20px;
+  bottom: calc(20px + var(--tabnav-space));
   left: 50%;
   transform: translateX(-50%);
   z-index: 9999;
@@ -450,7 +450,7 @@ button.as-run { cursor: pointer; }
 .floating-save-bar.edge-bar {
   position: fixed;
   left: 12px; right: 12px;
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  bottom: calc(12px + var(--tabnav-space) + env(safe-area-inset-bottom));
   margin: 0 auto;
   transform: none; max-width: 720px;
   flex-direction: row; justify-content: space-between; gap: 12px;
@@ -463,7 +463,7 @@ button.as-run { cursor: pointer; }
 .edge-bar-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .edge-bar-actions .btn { width: auto; padding-left: 18px; padding-right: 18px; border-radius: 999px; }
 .floating-save-bar .btn.edge-bar-secondary { background: transparent; color: var(--bar-text); box-shadow: inset 0 0 0 1px var(--bar-line); }
-body.has-edge-bar .wrap { padding-bottom: 90px; }
+body.has-edge-bar .wrap { padding-bottom: calc(90px + var(--tabnav-space) + env(safe-area-inset-bottom)); }
 
 /* --- Section page head: the league's logo and name above the title --- */
 .admin-page-logo { flex: none; display: flex; }
@@ -474,7 +474,7 @@ body.has-edge-bar .wrap { padding-bottom: 90px; }
 .admin-page-title-row h2 { line-height: 1; white-space: nowrap; }
 .admin-page-title-row .week-nav { margin-left: auto; }
 .admin-leagues .seg-opt { gap: 8px; }
-.as-rules-head { scroll-margin-top: 80px; }
+.as-rules-head { scroll-margin-top: 12px; }
 
 /* Always / Never include: wrong team names, under the box. */
 #autoSlate .as-text.bad { border-color: var(--danger); }

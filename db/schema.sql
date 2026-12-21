@@ -22,6 +22,11 @@ CREATE TABLE IF NOT EXISTS users (
   -- should pop up after updates at all (Account page switch).
   whats_new_seen TEXT,
   whats_new_auto INTEGER NOT NULL DEFAULT 1,
+  -- Account page "League Visibility": leagues this player hid from the
+  -- league tabs on their Picks screen, comma-separated (e.g. 'NCAAF,NCAAB').
+  -- Display only: it changes nothing else (Board, notifications, the
+  -- "Waiting on" lists all still cover every league).
+  hidden_leagues TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

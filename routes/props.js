@@ -159,26 +159,31 @@ router.post('/lock', requireAuth, (req, res) => {
 
 // GET /api/props/:id/picks - everyone's answer on a single prop.
 //
-// "Pick-to-see": before a prop locks, a player can only view everyone
-// else's answer on it once they've locked in their own — same mechanic as
-// GET /api/games/:id/picks.
+// "Pick-to-see", same rule as GET /api/games/:id/picks: a player sees
+// everyone else's answers only once they've answered it themselves (locked
+// in, while the prop is still open). No answer, no peek, even once it locks.
 router.get('/:id/picks', requireAuth, (req, res) => {
   const prop = db.prepare('SELECT * FROM props WHERE id = ?').get(req.params.id);
   if (!prop) return res.status(404).json({ error: 'Prop not found' });
 
   const propLocked = isPropLocked(prop);
 
-  if (!propLocked) {
-    const myAnswer = db
-      .prepare('SELECT locked_in FROM prop_picks WHERE user_id = ? AND prop_id = ?')
-      .get(req.user.id, req.params.id);
-    const myAnswerLocked = myAnswer ? !!myAnswer.locked_in : false;
-    if (!myAnswerLocked) {
-      return res.status(403).json({
-        error: 'Lock in your answer on this prop to see everyone else’s picks',
-        pick_to_see: true,
-      });
-    }
+  const myAnswer = db
+    .prepare('SELECT locked_in FROM prop_picks WHERE user_id = ? AND prop_id = ?')
+    .get(req.user.id, req.params.id);
+  if (!myAnswer) {
+    return res.status(403).json({
+      error: propLocked
+        ? 'You didn’t answer this one, so everyone else’s picks stay hidden'
+        : 'Make and lock in your answer on this prop to see everyone else’s picks',
+      pick_to_see: true,
+    });
+  }
+  if (!propLocked && !myAnswer.locked_in) {
+    return res.status(403).json({
+      error: 'Lock in your answer on this prop to see everyone else’s picks',
+      pick_to_see: true,
+    });
   }
 
   const picks = db
@@ -191,7 +196,17 @@ router.get('/:id/picks', requireAuth, (req, res) => {
     )
     .all(req.params.id);
 
-  res.json({ picks });
+  // Same "Waiting on" / "No pick" list as GET /api/games/:id/picks.
+  const waiting = db
+    .prepare(
+      `SELECT u.id AS user_id, u.username, a.updated_at AS avatar_v
+       FROM users u LEFT JOIN user_avatars a ON a.user_id = u.id
+       WHERE NOT EXISTS (SELECT 1 FROM prop_picks pp WHERE pp.user_id = u.id AND pp.prop_id = ?)
+       ORDER BY u.username COLLATE NOCASE ASC`
+    )
+    .all(req.params.id);
+
+  res.json({ picks, waiting, closed: propLocked });
 });
 
 module.exports = router;

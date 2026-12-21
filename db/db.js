@@ -54,6 +54,7 @@ const migrations = [
   { table: 'games', column: 'last_play', ddl: 'ALTER TABLE games ADD COLUMN last_play TEXT' },
   { table: 'users', column: 'whats_new_seen', ddl: 'ALTER TABLE users ADD COLUMN whats_new_seen TEXT' },
   { table: 'users', column: 'whats_new_auto', ddl: 'ALTER TABLE users ADD COLUMN whats_new_auto INTEGER NOT NULL DEFAULT 1' },
+  { table: 'users', column: 'hidden_leagues', ddl: "ALTER TABLE users ADD COLUMN hidden_leagues TEXT NOT NULL DEFAULT ''" },
   { table: 'users', column: 'theme', ddl: "ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'dark' CHECK (theme IN ('dark','light','system'))" },
 ];
 for (const m of migrations) {

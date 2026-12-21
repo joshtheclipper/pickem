@@ -110,28 +110,33 @@ router.get('/', requireAuth, (req, res) => {
 
 // GET /api/games/:id/picks - everyone's pick on a single game.
 //
-// "Pick-to-see": before a game starts, a player can only view everyone
-// else's pick on it once they've locked in their own pick for that game.
-// Once the game itself has started (or finished), it's visible to everyone
-// regardless — same as the old kickoff-based reveal, just no longer the
-// only way in.
+// "Pick-to-see": a player only sees everyone else's picks on a game once
+// they've made their own. Before kickoff that means locked in (so nobody
+// can peek, then change); after kickoff any pick of theirs counts, since
+// it can't change anymore. A player who never picked the game doesn't get
+// to see it at all, even after it's played.
 router.get('/:id/picks', requireAuth, (req, res) => {
   const game = db.prepare('SELECT * FROM games WHERE id = ?').get(req.params.id);
   if (!game) return res.status(404).json({ error: 'Game not found' });
 
   const gameLocked = game.status !== 'scheduled' || new Date(game.start_time) <= new Date();
 
-  if (!gameLocked) {
-    const myPick = db
-      .prepare('SELECT locked_in FROM picks WHERE user_id = ? AND game_id = ?')
-      .get(req.user.id, req.params.id);
-    const myPickLocked = myPick ? !!myPick.locked_in : false;
-    if (!myPickLocked) {
-      return res.status(403).json({
-        error: 'Lock in your pick on this game to see everyone else\u2019s picks',
-        pick_to_see: true,
-      });
-    }
+  const myPick = db
+    .prepare('SELECT locked_in FROM picks WHERE user_id = ? AND game_id = ?')
+    .get(req.user.id, req.params.id);
+  if (!myPick) {
+    return res.status(403).json({
+      error: gameLocked
+        ? 'You didn\u2019t pick this game, so everyone else\u2019s picks stay hidden'
+        : 'Make and lock in your pick on this game to see everyone else\u2019s picks',
+      pick_to_see: true,
+    });
+  }
+  if (!gameLocked && !myPick.locked_in) {
+    return res.status(403).json({
+      error: 'Lock in your pick on this game to see everyone else\u2019s picks',
+      pick_to_see: true,
+    });
   }
 
   const picks = db
@@ -144,7 +149,19 @@ router.get('/:id/picks', requireAuth, (req, res) => {
     )
     .all(req.params.id);
 
-  res.json({ picks });
+  // Everyone with no pick on this game yet: "Waiting on" before kickoff,
+  // "No pick" after (closed). Only names, never what anyone picked, so it
+  // sits behind the same pick-to-see check as the list above.
+  const waiting = db
+    .prepare(
+      `SELECT u.id AS user_id, u.username, a.updated_at AS avatar_v
+       FROM users u LEFT JOIN user_avatars a ON a.user_id = u.id
+       WHERE NOT EXISTS (SELECT 1 FROM picks p WHERE p.user_id = u.id AND p.game_id = ?)
+       ORDER BY u.username COLLATE NOCASE ASC`
+    )
+    .all(req.params.id);
+
+  res.json({ picks, waiting, closed: gameLocked });
 });
 
 // Team schedules for the "View matchup" panel, cached per team the same

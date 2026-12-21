@@ -431,7 +431,7 @@ router.post('/users/set-pin', requireAdmin, (req, res) => {
     return res.status(400).json({ error: 'id and new_pin are required' });
   }
   if (Number(id) === req.user.id) {
-    return res.status(400).json({ error: 'Change your own PIN from the Account tab' });
+    return res.status(400).json({ error: 'Change your own PIN from the Settings tab' });
   }
   if (String(new_pin).length < 4) {
     return res.status(400).json({ error: 'PIN must be at least 4 characters' });
