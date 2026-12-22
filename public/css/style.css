@@ -798,30 +798,33 @@ button.waiting-chip { font-family: inherit; cursor: pointer; -webkit-tap-highlig
 .wk-wrap table { border-collapse: separate; border-spacing: 0; }
 .wk-wrap th, .wk-wrap td { padding: 0; border-bottom: 1px solid var(--line); }
 .wk-wrap thead th {
-  height: 32px; border-bottom-color: var(--line2);
-  font-size: 0.625rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim);
+  height: 36px; border-bottom-color: var(--line2);
+  font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim);
 }
-.wk-wrap tbody th, .wk-wrap tbody td { height: 42px; }
+.wk-wrap tbody th, .wk-wrap tbody td { height: 54px; }
 .wk-wrap tbody tr:last-child th, .wk-wrap tbody tr:last-child td { border-bottom: 0; }
-.wk-names { flex: none; width: 118px; position: relative; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--line2); }
+.wk-names { flex: none; width: 138px; position: relative; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--line2); }
 .wk-names th { text-align: left; font-weight: normal; }
 .wk-names thead th { padding-left: 10px; font-weight: 800; }
 .wk-names tbody th { padding-left: 8px; }
 .wk-names tr.is-you th { background: var(--you); }
 .wk-names tr.is-last th { background: var(--red-soft); }
-.wk-who { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 108px; }
-.wk-who .st-rank { width: 18px; flex: none; text-align: center; font-size: 0.875rem; }
-.wk-who .st-name { font-size: 0.8125rem; }
+.wk-who { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 128px; }
+.wk-who .st-rank { width: 22px; flex: none; text-align: center; font-size: 1.125rem; }
+.wk-who .medal.small { width: 22px; height: 22px; font-size: 13px; }
+.wk-who .st-name { font-size: 0.9375rem; }
 .wk-scroll { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; direction: rtl; scrollbar-width: thin; }
-.wk-weeks { direction: ltr; }
+/* Four weeks fill the window; the rest scroll. Very narrow phones show
+   fewer, so two-digit scores still fit. */
+.wk-weeks { direction: ltr; table-layout: fixed; width: max(100%, var(--weeks) * 25%, var(--weeks) * 38px); }
 .wk-weeks th { text-align: center; letter-spacing: 0; }
 .wk-weeks td, .wk-total td {
   text-align: center;
-  font-family: var(--font-display); font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums;
+  font-family: var(--font-display); font-weight: 700; font-size: 1.25rem; font-variant-numeric: tabular-nums;
 }
 .wk-total { flex: none; width: 54px; position: relative; z-index: 1; background: var(--surface2); box-shadow: -1px 0 0 var(--line2); }
 .wk-total thead th { text-align: center; }
-.wk-total td { font-size: 1.1875rem; }
+.wk-total td { font-size: 1.5rem; }
 .h-top { background: var(--accent); color: var(--on-accent); }
 /* Points by week: red below the week's middle, green above it. */
 .h-g3 { background: color-mix(in srgb, var(--accent) 40%, transparent); }
