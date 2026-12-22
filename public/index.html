@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-23e">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-23f">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -1470,9 +1470,8 @@
       const rows = data.leaderboard;
       const marks = boardMarks(rows);
       const tops = weekTops(data);
-      const lead = rows[0].total_points;
       let html = `<div class="standings">
-        <div class="st-grid st-head"><span>#</span><span></span><span>Player</span><span class="r">Pts</span><span class="r">Back</span><span></span></div>`;
+        <div class="st-grid st-head"><span>#</span><span></span><span>Player</span><span class="r">Pts</span><span></span></div>`;
       rows.forEach((r, i) => {
         if (i === marks.lastFrom) {
           html += `<div class="st-last-label"><span>Last place</span><span>${marks.gap} back of ${ordinal(i)}</span></div>`;
@@ -1483,9 +1482,8 @@
           <button type="button" class="${cls}" data-user="${r.user_id}" aria-expanded="false" aria-controls="stp-${r.user_id}">
             <span class="st-rank-cell">${rankHtml(marks, i)}</span>
             ${moveHtml(r.movement)}
-            <span class="st-who">${avatarHtml(r, 26)}<span class="st-name">${escapeHtml(r.username)}</span>${streakHtml(r.streak)}</span>
+            <span class="st-who">${avatarHtml(r, 36)}<span class="st-name">${escapeHtml(r.username)}</span>${streakHtml(r.streak)}</span>
             <span class="st-pts">${r.total_points}</span>
-            <span class="st-back">${r.total_points === lead ? '—' : lead - r.total_points}</span>
             <span class="st-chev">${ICON_CHEV}</span>
           </button>
           <div class="st-panel${isLast(marks, i) ? ' is-last' : ''}" id="stp-${r.user_id}" hidden>${statsPanelHtml(r, data, tops)}</div>`;

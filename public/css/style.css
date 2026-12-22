@@ -702,8 +702,8 @@ button.waiting-chip { font-family: inherit; cursor: pointer; -webkit-tap-highlig
 }
 .st-grid {
   display: grid;
-  grid-template-columns: 24px 26px minmax(0, 1fr) 40px 40px 14px;
-  column-gap: 6px;
+  grid-template-columns: 28px 26px minmax(0, 1fr) 48px 14px;
+  column-gap: 8px;
   align-items: center;
   padding: 0 12px;
   border-bottom: 1px solid var(--line);
@@ -713,7 +713,7 @@ button.waiting-chip { font-family: inherit; cursor: pointer; -webkit-tap-highlig
 .st-head .r { text-align: right; }
 .st-row {
   width: 100%;
-  height: 50px;
+  height: 62px;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: transparent;
@@ -725,14 +725,12 @@ button.waiting-chip { font-family: inherit; cursor: pointer; -webkit-tap-highlig
 .st-row.is-you { background: var(--you); box-shadow: inset 0 0 0 1px var(--accent-border); border-radius: 8px; }
 .st-row.is-last { background: var(--red-soft); }
 .st-rank-cell { display: flex; justify-content: center; }
-.st-rank { font-family: var(--font-display); font-weight: 700; font-size: 1.2rem; color: var(--dim); }
+.st-rank { font-family: var(--font-display); font-weight: 700; font-size: 1.4rem; color: var(--dim); }
 .st-rank.last { color: var(--down); }
-.st-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.st-name { font-weight: 800; font-size: 0.875rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.st-name { font-weight: 800; font-size: 1rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-row.is-you .st-name, .wk-names .is-you .st-name { color: var(--accent-text); }
-.st-pts, .st-back { font-family: var(--font-display); font-weight: 700; line-height: 1; text-align: right; font-variant-numeric: tabular-nums; }
-.st-pts { font-size: 1.375rem; }
-.st-back { font-size: 1.125rem; color: var(--dim); }
+.st-pts { font-family: var(--font-display); font-weight: 700; line-height: 1; text-align: right; font-size: 1.7rem; font-variant-numeric: tabular-nums; }
 .st-chev { display: flex; color: var(--dim); transition: transform 0.15s; }
 .st-row[aria-expanded="true"] .st-chev { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .st-chev { transition: none; } }
@@ -748,6 +746,7 @@ button.waiting-chip { font-family: inherit; cursor: pointer; -webkit-tap-highlig
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45), 0 0 0 1px var(--medal-edge), 0 2px 4px rgba(0, 0, 0, 0.35);
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
 }
+.st-rank-cell .medal { width: 28px; height: 28px; font-size: 16px; }
 .medal.small { width: 18px; height: 18px; font-size: 11px; }
 .medal.m1 { --medal-hi: #fff4c2; --medal-mid: #f2c94c; --medal-lo: #a87a12; --medal-edge: #7a5608; }
 .medal.m2 { --medal-hi: #ffffff; --medal-mid: #cfd6dd; --medal-lo: #8a949e; --medal-edge: #5f6872; }
