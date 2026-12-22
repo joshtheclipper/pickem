@@ -58,11 +58,11 @@ const WHATS_NEW = {
         </div>`,
     },
     {
-      title: 'Pick first, then peek',
-      body: 'Everyone’s picks on a game show up once you’ve locked in yours, along with who the league is still <b>waiting on</b>.',
+      title: 'Lock in, then talk trash',
+      body: 'Lock in your pick to see everyone else’s, and who the league is still <b>waiting on</b>. Then tap the smiley to react to any pick, even your own.',
       art: `
-        <div class="wn-row pend"><b>PHI</b><span class="wn-cap">Player 1, Player 2, you</span><span class="wn-r wn-cap">3 picks</span></div>
-        <div class="wn-row"><b>HOU</b><span class="wn-cap">Player 3</span><span class="wn-r wn-cap">1 pick</span></div>
+        <div class="wn-row pend"><b>PHI</b><span class="wn-cap">Player 1, Player 2, you</span><span class="wn-r wn-reacts"><span class="on">🔥 2</span></span></div>
+        <div class="wn-row"><b>HOU</b><span class="wn-cap">Player 3</span><span class="wn-r wn-reacts"><span>😭 1</span><span>🤡 3</span></span></div>
         <div class="wn-chips">Waiting on<span class="wn-chip">Player 4</span><span class="wn-chip">Player 5</span></div>`,
     },
     {

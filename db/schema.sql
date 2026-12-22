@@ -299,3 +299,29 @@ CREATE TABLE IF NOT EXISTS report_reactions (
   UNIQUE(report_id, user_id, emoji)
 );
 CREATE INDEX IF NOT EXISTS idx_report_reactions_report ON report_reactions(report_id);
+
+-- Emoji reactions on a player's pick (services/pickReactions.js): each
+-- player can leave each emoji once per pick. Switching a pick to the other
+-- side clears its reactions.
+CREATE TABLE IF NOT EXISTS pick_reactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pick_id INTEGER NOT NULL REFERENCES picks(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(pick_id, user_id, emoji)
+);
+CREATE TABLE IF NOT EXISTS prop_pick_reactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pick_id INTEGER NOT NULL REFERENCES prop_picks(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(pick_id, user_id, emoji)
+);
+CREATE TRIGGER IF NOT EXISTS trg_pick_switched AFTER UPDATE OF pick ON picks
+WHEN OLD.pick <> NEW.pick
+BEGIN DELETE FROM pick_reactions WHERE pick_id = NEW.id; END;
+CREATE TRIGGER IF NOT EXISTS trg_prop_pick_switched AFTER UPDATE OF answer ON prop_picks
+WHEN OLD.answer <> NEW.answer
+BEGIN DELETE FROM prop_pick_reactions WHERE pick_id = NEW.id; END;

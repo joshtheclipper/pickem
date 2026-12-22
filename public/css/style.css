@@ -536,6 +536,7 @@ body.has-tabnav .wrap { padding-bottom: calc(110px + var(--tabnav-space) + env(s
 .card-panels { padding: 0 12px; }
 .drawer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* wide contents scroll inside, not the page */
   grid-template-rows: 0fr;
   transition: grid-template-rows 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -597,10 +598,71 @@ body.has-tabnav .wrap { padding-bottom: calc(110px + var(--tabnav-space) + env(s
   border-bottom: 1px solid var(--line);
 }
 .pick-row:last-child { border-bottom: none; }
-.pick-row-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pick-row-team { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; color: var(--dim); }
 .pick-row.pick-correct .pick-row-team { color: var(--accent-text); }
 .pick-row.pick-incorrect .pick-row-team { color: var(--down); }
+
+/* Emoji reactions on a pick: chips beside the name (any that don't fit wrap
+   under it), a smiley at the end of the row, and a tray that opens below. */
+.pick-row.reactable { flex-wrap: wrap; align-items: flex-start; gap: 0 8px; padding: 4px 2px; }
+.pick-row.reactable > .avatar { margin-top: 5px; }
+.pr-main { flex: 1; min-width: 0; min-height: 36px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pr-name { min-width: 0; margin-right: 4px; overflow-wrap: anywhere; }
+.pr-end { display: flex; align-items: center; gap: 4px; min-height: 36px; }
+.pr-add {
+  width: 38px; height: 36px; margin-right: -6px; padding: 0; border: 0; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; color: var(--dim);
+}
+button.pr-add { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.pr-add[aria-expanded="true"] { color: var(--accent-text); background: var(--accent-soft); }
+@media (hover: hover) { button.pr-add:hover { color: var(--text); } }
+.pr-chip {
+  height: 28px; padding: 0 7px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 4px;
+  background: var(--surface); border: 1px solid var(--line2); color: var(--text);
+  font: inherit; font-size: 0.78rem; font-weight: 800; font-variant-numeric: tabular-nums;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.pr-chip.mine { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-text); }
+.pr-e { font-size: 0.95rem; line-height: 1; display: inline-block; }
+.pr-chip.pop .pr-e { animation: rp-pop 0.32s cubic-bezier(0.2, 0.8, 0.2, 1.4); }
+.pr-tray { width: 100%; min-width: 0; padding: 2px 0 8px; }
+/* Scrolls sideways, out to the panel's edges, with the next emoji cut off
+   as the hint that there's more. */
+.pr-emojis {
+  display: flex; gap: 6px; margin: 0 -12px; padding: 0 12px;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.pr-emojis::-webkit-scrollbar { display: none; }
+/* With a mouse there's no swiping, so keep a scrollbar. */
+@media (hover: hover) and (pointer: fine) {
+  .pr-emojis { scrollbar-width: thin; padding-bottom: 6px; }
+  .pr-emojis::-webkit-scrollbar { display: block; }
+}
+.pr-emoji {
+  flex: none; width: 46px; height: 42px; padding: 0; border-radius: 12px; border: 1px solid var(--line2);
+  background: var(--surface); font-size: 1.3rem; line-height: 1; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pr-emoji.mine { background: var(--accent-soft); border-color: var(--accent-border); }
+.pr-emoji:disabled { opacity: 0.6; }
+.pr-who { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 0.76rem; color: var(--dim); }
+.pr-err:not(:empty) { margin-top: 8px; font-size: 0.76rem; color: var(--down); }
+@media (prefers-reduced-motion: reduce) { .pr-chip.pop .pr-e { animation: none; } }
+
+/* On the closed card: the most used emojis inside. */
+.react-peek-row { display: flex; padding: 0 12px; margin: -4px 0 8px; }
+.react-peek-row:empty { display: none; }
+.react-peek {
+  position: relative; height: 30px; padding: 0 7px 0 9px; border-radius: 999px;
+  display: inline-flex; align-items: center;
+  background: var(--surface2); border: 1px solid var(--line2);
+  font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.react-peek::after { content: ''; position: absolute; inset: -6px 0; } /* a taller tap target */
+.react-peek.mine { background: var(--accent-soft); border-color: var(--accent-border); }
+.react-peek-e { font-size: 1rem; line-height: 1; letter-spacing: 2px; }
 
 /* Under the picks list: who hasn't picked yet ("Waiting on" / "No pick"). */
 .waiting { border-top: 1px solid var(--line); padding: 9px 2px 8px; }

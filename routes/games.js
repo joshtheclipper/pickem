@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db/db');
 const { requireAuth } = require('../middleware/auth');
 const push = require('../services/push');
+const pickReactions = require('../services/pickReactions');
 const { fetchCurrentWeek, fetchScoreboard, fetchTeamSchedule, fetchWeekNames, ncaabSeasonYearFor, alignToSavedSides } = require('../services/espn');
 
 const router = express.Router();
@@ -95,28 +96,31 @@ router.get('/', requireAuth, (req, res) => {
   const island = islands('picks', 'game_id', games.filter((g) => g.status === 'final').map((g) => g.id));
 
   const now = new Date();
+  const isLocked = (g) => new Date(g.start_time) <= now || g.status !== 'scheduled';
+  const canSee = games.filter((g) => pickMap[g.id] && (isLocked(g) || pickMap[g.id].locked_in)); // as in pickToSee
+  const reacted = pickReactions.previews('game', canSee.map((g) => g.id), req.user.id);
   const enriched = games.map((g) => ({
     ...g,
-    locked: new Date(g.start_time) <= now || g.status !== 'scheduled',
+    locked: isLocked(g),
     my_pick: pickMap[g.id] ? pickMap[g.id].pick : null,
     my_pick_correct: pickMap[g.id] ? pickMap[g.id].is_correct : null,
     my_pick_locked: pickMap[g.id] ? !!pickMap[g.id].locked_in : false,
     my_pick_admin_overridden: pickMap[g.id] ? !!pickMap[g.id].admin_overridden : false,
     my_pick_admin_edited_at: pickMap[g.id] ? pickMap[g.id].admin_edited_at : null,
     island_username: island.get(g.id) || null,
+    reactions: reacted.get(g.id) || null,
   }));
 
   res.json({ games: enriched });
 });
 
-// GET /api/games/:id/picks - everyone's pick on a single game.
-//
 // "Pick-to-see": a player only sees everyone else's picks on a game once
 // they've made their own. Before kickoff that means locked in (so nobody
 // can peek, then change); after kickoff any pick of theirs counts, since
 // it can't change anymore. A player who never picked the game doesn't get
 // to see it at all, even after it's played.
-router.get('/:id/picks', requireAuth, (req, res) => {
+// Sets req.game and req.gameLocked for the routes behind it.
+function pickToSee(req, res, next) {
   const game = db.prepare('SELECT * FROM games WHERE id = ?').get(req.params.id);
   if (!game) return res.status(404).json({ error: 'Game not found' });
 
@@ -139,6 +143,15 @@ router.get('/:id/picks', requireAuth, (req, res) => {
       pick_to_see: true,
     });
   }
+  req.game = game;
+  req.gameLocked = gameLocked;
+  next();
+}
+
+// GET /api/games/:id/picks - everyone's pick on a single game, each with its
+// emoji reactions.
+router.get('/:id/picks', requireAuth, pickToSee, (req, res) => {
+  const { game, gameLocked } = req;
 
   const picks = db
     .prepare(
@@ -166,11 +179,24 @@ router.get('/:id/picks', requireAuth, (req, res) => {
   // POST /api/admin/remind), so they also learn who can get one.
   const commish = !!req.user.is_admin && !gameLocked;
   res.json({
-    picks,
+    picks: pickReactions.annotate('game', game.id, picks, req.user.id),
     waiting: commish ? push.annotateWaiting('game', game.id, waiting) : waiting,
     closed: gameLocked,
     can_remind: commish && push.enabled,
   });
+});
+
+// POST /api/games/:id/picks/:userId/react  { emoji } - adds that reaction to
+// the player's pick, or takes it back.
+router.post('/:id/picks/:userId/react', requireAuth, pickToSee, (req, res) => {
+  try {
+    const reactions = pickReactions.toggle('game', req.game.id, req.params.userId, req.user.id, (req.body || {}).emoji);
+    // `preview`: the closed card's pill, so it can update straight away.
+    res.json({ reactions, preview: pickReactions.previews('game', [req.game.id], req.user.id).get(req.game.id) || null });
+  } catch (err) {
+    if (!err.status) throw err;
+    res.status(err.status).json({ error: err.message });
+  }
 });
 
 // Team schedules for the "View matchup" panel, cached per team the same
