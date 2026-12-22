@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-23g">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-23p">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -113,7 +113,7 @@
   <script src="/js/tabbar.js?v=2026-12-21"></script>
 
   <script src="/js/api.js?v=2026-12-23"></script>
-  <script src="/js/whats-new.js?v=2026-12-23c"></script>
+  <script src="/js/whats-new.js?v=2026-12-23f"></script>
   <script src="/js/report-view.js?v=2026-12-23"></script>
   <script>
     addLeagueLogos(); // league logos on the Picks and Board tabs
@@ -381,6 +381,7 @@
 
       area.addEventListener('pointerdown', (e) => {
         if (busy || e.pointerType === 'mouse' || !e.isPrimary) return;
+        if (e.target.closest('.pr-emojis')) return; // scrolls sideways itself
         if (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE) return;
         g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, dx: 0, mode: null };
       });
@@ -489,6 +490,7 @@
         updateLockBar();
         renderPropsList(props);
         renderGamesList(games, props.filter((p) => p.kind === 'spread' && p.game));
+        if (silent) cardCache.forEach(({ el }) => { if (el.isConnected && el._refreshPicks) el._refreshPicks(); });
       } catch (err) {
         if (seq !== loadSeq) return;
         if (!silent) gamesList.innerHTML = `<div class="error-msg">${err.message}</div>`;
@@ -651,7 +653,8 @@
       check: svgIcon(13, 3.4, '<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
       x: svgIcon(12, 3.4, '<path d="M6 6l12 12M18 6L6 18"/>'),
       people: svgIcon(19, 2, '<path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1"/><circle cx="9.5" cy="7.5" r="3.5"/><path d="M21 19v-1a4 4 0 0 0-3-3.9M15.5 4.2a3.5 3.5 0 0 1 0 6.6"/>'),
-      chart: svgIcon(19, 2, '<path d="M5 20V11M10.5 20V5M16 20v-7M21 20H3"/>'),
+      swords: svgIcon(21, 2, '<path d="M4 3l13 13M20 3L7 16M14.5 18.5l5-5M9.5 18.5l-5-5M17 16l4 4M7 16l-4 4"/>'),
+      react: svgIcon(20, 2, '<circle cx="12" cy="12" r="9"/><path d="M7.5 13h9a4.5 4.5 0 0 1-9 0z" fill="currentColor"/><path d="M9 8.8v.01M15 8.8v.01"/>'),
       // Full-colour football (public/icons/football.png): who has the ball.
       ball: '<img src="/icons/football.png" width="13" height="13" alt="">',
     };
@@ -693,13 +696,33 @@
       return `${status}<span class="meta-sep">·</span>${kindHtml}${extras}`;
     }
 
+    // The pill under the teams: which emojis are on the picks inside.
+    function peekHtml(reacted) {
+      if (!reacted) return '';
+      return `<button type="button" class="react-peek${reacted.on_mine ? ' mine' : ''}" aria-label="${reacted.count} reaction${reacted.count === 1 ? '' : 's'}${reacted.on_mine ? `, ${reacted.on_mine} to your pick` : ''}. Show everyone’s picks"><span class="react-peek-e">${reacted.emojis.join('')}</span></button>`;
+    }
+
+    // This player just reacted to a pick on `data` (a game or prop): update
+    // its pill now rather than at the next refresh, and note the change so
+    // that refresh doesn't redraw the card.
+    function setPreview(card, key, data, preview) {
+      data.reactions = preview;
+      card.querySelector('.react-peek-row').innerHTML = peekHtml(preview);
+      if (!card.isConnected) return;
+      rememberCard(key, data, card);
+      loadSeq += 1; // a refresh already on its way has the old reactions
+    }
+
     // A game or spread card: meta line with the picks/matchup buttons, both
     // teams stacked in one box, the live down & distance (football, while a
     // play is on), then the two panels those buttons open. `edited` puts a
     // red ! on the picks button: an admin changed this player's pick. Yes/no
     // props pass their `question` and leave out the matchup button.
     // `island` (a username): an island pick, that player the only one right.
-    function pickCardHtml(metaLeft, rows, { situation = '', edited = false, island = null, question = '', matchup = true } = {}) {
+    // `reacted` ({ emojis, count, on_mine }): reactions to anyone's pick here,
+    // previewed in a pill under the teams that opens the picks panel. Green
+    // when some are on this player's own pick.
+    function pickCardHtml(metaLeft, rows, { situation = '', edited = false, island = null, reacted = null, question = '', matchup = true } = {}) {
       const picksLabel = (edited ? 'Everyone’s picks. The commissioner changed your pick.' : 'Everyone’s picks')
         + (island ? `${edited ? '' : '.'} Island pick: only ${island} got it right.` : '');
       return `
@@ -707,12 +730,13 @@
           <span class="meta-left">${metaLeft}</span>
           <span class="card-icons">
             <button type="button" class="icon-btn reveal-btn${island ? ' has-island' : ''}" aria-expanded="false" aria-label="${escapeHtml(picksLabel)}" title="${escapeHtml(picksLabel)}">${ICON.people}${edited ? '<span class="admin-alert" aria-hidden="true">!</span>' : ''}${island ? '<span class="island-badge" aria-hidden="true">🏝️</span>' : ''}</button>
-            ${matchup ? `<button type="button" class="icon-btn matchup-btn" aria-expanded="false" aria-label="Matchup" title="Matchup">${ICON.chart}</button>` : ''}
+            ${matchup ? `<button type="button" class="icon-btn matchup-btn" aria-expanded="false" aria-label="Matchup" title="Matchup">${ICON.swords}</button>` : ''}
           </span>
         </div>
         ${question ? `<div class="card-question">${escapeHtml(question)}</div>` : ''}
         <div class="bug">${rows}</div>
         ${situation}
+        <div class="react-peek-row">${peekHtml(reacted)}</div>
         <div class="card-panels">
           <div class="drawer" inert><div class="drawer-inner"><div class="picks-reveal"></div>${DRAWER_CLOSE}</div></div>
           ${matchup ? `<div class="drawer" inert><div class="drawer-inner"><div class="matchup-panel"></div>${DRAWER_CLOSE}</div></div>` : ''}
@@ -747,10 +771,16 @@
     // first", so it's shown as a prompt, not an error. myEditedAt (an admin
     // changed this player's pick) adds a line on top with the Admin-edited
     // button, shown whether or not the list itself can be seen yet.
-    function attachPicksReveal(card, url, emptyText, labelFor, myEditedAt = undefined, islandUser = null) {
+    function attachPicksReveal(card, key, item, url, emptyText, labelFor, myEditedAt = undefined, islandUser = null) {
       const btn = card.querySelector('.reveal-btn');
       const panel = card.querySelector('.picks-reveal');
-      let loaded = false;
+      let shown = null; // the answer on screen, as JSON
+      const load = () => api.get(url).then((data) => {
+        const sig = JSON.stringify(data);
+        if (sig === shown) return null;
+        shown = sig;
+        return data;
+      });
       // fromTap: opened by the player, so it slides open and scrolls into
       // view. A reopen after a refresh is instant, starting from what the
       // old card showed (keepHtml) instead of "Loading…".
@@ -759,40 +789,53 @@
         btn.setAttribute('aria-expanded', String(open));
         if (keepHtml !== null) panel.innerHTML = keepHtml;
         setDrawer(panel, open, { instant: !fromTap, card: fromTap ? card : null });
-        if (!open || loaded) return;
-        const note = myEditedAt !== undefined
-          ? `<div class="pick-row picks-edited-note"><span>The commissioner changed your pick</span>${adminEditedBadgeHtml(myEditedAt, true)}</div>`
-          : '';
+        if (!open) return;
+        if (shown) { refreshPicks(); return; } // new reactions since last time
         if (keepHtml === null) fillPanel(panel, '<div class="empty" style="padding:10px">Loading…</div>');
         const opts = { reveal: fromTap };
         try {
-          const { picks, waiting = [], closed = false, can_remind: canRemind = false } = await api.get(url);
-          loaded = true;
-          if (picks.length === 0) {
-            fillPanel(panel, `${note}<div class="empty" style="padding:10px">${emptyText}</div>${waitingHtml(waiting, closed, canRemind)}`, opts);
-            return;
-          }
-          fillPanel(panel, (el) => {
-            el.innerHTML = note;
-            picks.forEach((row) => {
-              const r = document.createElement('div');
-              r.className = 'pick-row';
-              if (row.is_correct === 1) r.classList.add('pick-correct');
-              if (row.is_correct === 0) r.classList.add('pick-incorrect');
-              const adminMark = row.admin_overridden ? adminEditedBadgeHtml(row.admin_edited_at, true) + ' ' : '';
-              const isle = islandUser && row.username === islandUser ? ' <span class="island-mark" title="Island pick: the only one right">🏝️</span>' : '';
-              r.innerHTML = `<span class="pick-row-who">${avatarHtml(row, 26)}<span>${escapeHtml(row.username)}${isle}</span></span><span class="pick-row-team">${adminMark}${escapeHtml(labelFor(row))}</span>`;
-              el.appendChild(r);
-            });
-            el.insertAdjacentHTML('beforeend', waitingHtml(waiting, closed, canRemind));
-          }, opts);
+          draw(await load(), opts);
         } catch (err) {
           fillPanel(panel, note + (err.status === 403
             ? `<div class="empty" style="padding:10px">${escapeHtml(err.message)}</div>`
             : `<div class="error-msg">${escapeHtml(err.message)}</div>`), opts);
         }
       };
+      const note = myEditedAt !== undefined
+        ? `<div class="pick-row picks-edited-note"><span>The commissioner changed your pick</span>${adminEditedBadgeHtml(myEditedAt, true)}</div>`
+        : '';
+      function draw(data, opts = {}) {
+        if (!data) return;
+        const { picks, waiting = [], closed = false, can_remind: canRemind = false } = data;
+        if (picks.length === 0) {
+          fillPanel(panel, `${note}<div class="empty" style="padding:10px">${emptyText}</div>${waitingHtml(waiting, closed, canRemind)}`, opts);
+          return;
+        }
+        fillPanel(panel, (el) => {
+          el.innerHTML = note;
+          picks.forEach((row) => {
+            const r = document.createElement('div');
+            r.className = 'pick-row';
+            if (row.is_correct === 1) r.classList.add('pick-correct');
+            if (row.is_correct === 0) r.classList.add('pick-incorrect');
+            const adminMark = row.admin_overridden ? adminEditedBadgeHtml(row.admin_edited_at, true) + ' ' : '';
+            const isle = islandUser && row.username === islandUser ? ' <span class="island-mark" title="Island pick: the only one right">🏝️</span>' : '';
+            const who = `<span class="pr-name">${escapeHtml(row.username)}${isle}</span>`;
+            const team = `<span class="pick-row-team">${adminMark}${escapeHtml(labelFor(row))}</span>`;
+            PickReacts.row(r, { url, row, who, team, onReact: (preview) => setPreview(card, key, item, preview) });
+            el.appendChild(r);
+          });
+          el.insertAdjacentHTML('beforeend', waitingHtml(waiting, closed, canRemind));
+        }, opts);
+      }
+      // Picks up other players' new reactions while the panel is open. A
+      // failed refresh just leaves what's there.
+      function refreshPicks() {
+        if (shown && drawerOpen(panel)) load().then((data) => draw(data)).catch(() => {});
+      }
+      card._refreshPicks = refreshPicks;
       btn.addEventListener('click', () => toggle());
+      card.querySelector('.react-peek-row').addEventListener('click', (e) => { if (e.target.closest('.react-peek')) toggle(); });
       panel.addEventListener('click', (e) => {
         const chip = e.target.closest('[data-remind]');
         if (chip) sendReminder(chip, url);
@@ -800,6 +843,76 @@
       card._reopenPicks = (keepHtml) => toggle({ fromTap: false, keepHtml });
       onDrawerClose(panel, () => { if (drawerOpen(panel)) toggle(); scrollBack(card, panel); });
     }
+
+    // --- Emoji reactions on a pick ---
+    // The smiley on someone's row opens a tray with the emojis; what's been
+    // left shows as chips beside their name. Tapping a chip opens the same
+    // tray, which also says who left what.
+    const PickReacts = (() => {
+      const EMOJIS = ['🔥', '😂', '😭', '👀', '💀', '🐐', '🥶', '🤡', '💩', '😢', '🤔', '😱', '😤', '🙏', '💯', '👏', '🤝', '🤮', '🧂']; // as in services/pickReactions.js
+      let openKey = null; // the one open tray, so a redrawn card keeps it
+      let closeOpen = null;
+      let scrolled = 0; // how far its emojis are scrolled, kept across redraws
+
+      function row(r, { url, row: pick, who, team, onReact }) {
+        const key = `${url}/${pick.user_id}`;
+        const whose = me && pick.user_id === me.id ? 'your' : `${pick.username}’s`;
+        let popped = null;
+        const draw = () => {
+          const list = pick.reactions || [];
+          const open = openKey === key;
+          const chips = list
+            .map((x) => `<button type="button" class="pr-chip${x.mine ? ' mine' : ''}${x.emoji === popped ? ' pop' : ''}" data-tray aria-expanded="${open}" aria-label="${x.emoji} ${x.count}, from ${escapeHtml(x.names.join(', '))}"><span class="pr-e">${x.emoji}</span>${x.count > 1 ? x.count : ''}</button>`)
+            .join('');
+          const add = `<button type="button" class="pr-add" data-tray aria-expanded="${open}" aria-label="React to ${escapeHtml(whose)} pick" title="React">${ICON.react}</button>`;
+          const mine = new Set(list.filter((x) => x.mine).map((x) => x.emoji));
+          const tray = open
+            ? `<div class="pr-tray">
+                <div class="pr-emojis">${EMOJIS.map((e) => `<button type="button" class="pr-emoji${mine.has(e) ? ' mine' : ''}" data-emoji="${e}" aria-pressed="${mine.has(e)}" aria-label="${e}">${e}</button>`).join('')}</div>
+                ${list.length ? `<div class="pr-who">${list.map((x) => `<span>${x.emoji} ${escapeHtml(x.names.join(', '))}</span>`).join('')}</div>` : ''}
+                <div class="pr-err" role="status"></div>
+              </div>`
+            : '';
+          r.innerHTML = `${avatarHtml(pick, 26)}<div class="pr-main">${who}${chips}</div><span class="pr-end">${team}${add}</span>${tray}`;
+          popped = null;
+          if (!open) return;
+          closeOpen = draw;
+          const strip = r.querySelector('.pr-emojis');
+          if (scrolled) requestAnimationFrame(() => { strip.scrollLeft = scrolled; }); // once it's on the page
+          strip.addEventListener('scroll', () => { if (strip.isConnected) scrolled = strip.scrollLeft; }, { passive: true });
+        };
+        r.classList.add('reactable');
+        r.addEventListener('click', async (e) => {
+          if (e.target.closest('[data-tray]')) {
+            const closing = openKey === key;
+            const other = closeOpen;
+            openKey = closing ? null : key;
+            closeOpen = null;
+            scrolled = 0;
+            if (other && !closing) other(); // redraws shut, now it isn't the open one
+            draw();
+            return;
+          }
+          const btn = e.target.closest('[data-emoji]');
+          if (!btn || btn.disabled) return;
+          r.querySelectorAll('[data-emoji]').forEach((b) => { b.disabled = true; });
+          try {
+            const { reactions, preview } = await api.post(`${url}/${pick.user_id}/react`, { emoji: btn.dataset.emoji });
+            pick.reactions = reactions;
+            onReact(preview);
+            popped = btn.dataset.emoji;
+            if (openKey === key) { openKey = null; closeOpen = null; }
+            draw();
+          } catch (err) {
+            r.querySelectorAll('[data-emoji]').forEach((b) => { b.disabled = false; });
+            const msg = r.querySelector('.pr-err');
+            if (msg) msg.textContent = err.message;
+          }
+        });
+        draw();
+      }
+      return { row };
+    })();
 
     // Under the picks list: everyone with no pick yet, as small name chips.
     // "Waiting on" while picks are open; once the game kicks off (or the prop
@@ -991,10 +1104,10 @@
         metaLeftHtml(g, '<span class="kind-straight">Straight</span>', pointsChipHtml(g.points)),
         bugRowHtml(teamFields(g, 'away'), g.my_pick === 'away', state, opts)
           + bugRowHtml(teamFields(g, 'home'), g.my_pick === 'home', state, opts),
-        { situation: situationHtml(g), edited: !!g.my_pick_admin_overridden, island: g.island_username }
+        { situation: situationHtml(g), edited: !!g.my_pick_admin_overridden, island: g.island_username, reacted: g.reactions }
       );
 
-      attachPicksReveal(div, `/api/games/${g.id}/picks`, 'No one has picked this game yet.',
+      attachPicksReveal(div, `g:${g.id}`, g, `/api/games/${g.id}/picks`, 'No one has picked this game yet.',
         (row) => g[`${row.pick}_team_abbr`] || g[`${row.pick}_team`],
         g.my_pick_admin_overridden ? g.my_pick_admin_edited_at : undefined, g.island_username);
       attachMatchup(div, g, g.id);
@@ -1021,10 +1134,10 @@
         metaLeftHtml(g, kind, pointsChipHtml(p.points)),
         bugRowHtml(teamFields(g, 'away', sideLine(p, 'away')), p.my_answer === 'away', state, opts)
           + bugRowHtml(teamFields(g, 'home', sideLine(p, 'home')), p.my_answer === 'home', state, opts),
-        { situation: situationHtml(g), edited: !!p.my_answer_admin_overridden, island: p.island_username }
+        { situation: situationHtml(g), edited: !!p.my_answer_admin_overridden, island: p.island_username, reacted: p.reactions }
       );
 
-      attachPicksReveal(div, `/api/props/${p.id}/picks`, 'No one has picked this spread yet.',
+      attachPicksReveal(div, `p:${p.id}`, p, `/api/props/${p.id}/picks`, 'No one has picked this spread yet.',
         (row) => `${g[`${row.answer}_team_abbr`] || row.answer} ${sideLine(p, row.answer)}`,
         p.my_answer_admin_overridden ? p.my_answer_admin_edited_at : undefined, p.island_username);
       attachMatchup(div, g, `spread:${p.id}`);
@@ -1056,10 +1169,10 @@
       div.innerHTML = pickCardHtml(
         metaLeft,
         bugRowHtml(row('yes'), p.my_answer === 'yes', state, opts) + bugRowHtml(row('no'), p.my_answer === 'no', state, opts),
-        { question: p.question, matchup: false, edited: !!p.my_answer_admin_overridden, island: p.island_username }
+        { question: p.question, matchup: false, edited: !!p.my_answer_admin_overridden, island: p.island_username, reacted: p.reactions }
       );
 
-      attachPicksReveal(div, `/api/props/${p.id}/picks`, 'No one has answered this prop yet.',
+      attachPicksReveal(div, `p:${p.id}`, p, `/api/props/${p.id}/picks`, 'No one has answered this prop yet.',
         (r) => r.answer.toUpperCase(),
         p.my_answer_admin_overridden ? p.my_answer_admin_edited_at : undefined, p.island_username);
       if (!opts.disabled) {
