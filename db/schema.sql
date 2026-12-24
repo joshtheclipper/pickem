@@ -27,6 +27,12 @@ CREATE TABLE IF NOT EXISTS users (
   -- Display only: it changes nothing else (Board, notifications, the
   -- "Waiting on" lists all still cover every league).
   hidden_leagues TEXT NOT NULL DEFAULT '',
+  -- Account page "Default league": which tab the Picks page opens on.
+  -- 'smart' (whichever league is live, else next to kick off) or a league.
+  default_league TEXT NOT NULL DEFAULT 'smart' CHECK (default_league IN ('smart','NFL','NCAAF','NCAAB')),
+  -- Account page "Scroll to live games": whether the Picks page scrolls
+  -- down to the live (or last finished) game when a league or week opens.
+  scroll_to_live INTEGER NOT NULL DEFAULT 1,
   -- Opt-out: push when the commissioner publishes a weekly report. On by
   -- default, so everyone with a subscribed device gets them; the Account
   -- page has a switch.

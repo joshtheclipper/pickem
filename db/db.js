@@ -55,6 +55,8 @@ const migrations = [
   { table: 'users', column: 'whats_new_seen', ddl: 'ALTER TABLE users ADD COLUMN whats_new_seen TEXT' },
   { table: 'users', column: 'whats_new_auto', ddl: 'ALTER TABLE users ADD COLUMN whats_new_auto INTEGER NOT NULL DEFAULT 1' },
   { table: 'users', column: 'hidden_leagues', ddl: "ALTER TABLE users ADD COLUMN hidden_leagues TEXT NOT NULL DEFAULT ''" },
+  { table: 'users', column: 'default_league', ddl: "ALTER TABLE users ADD COLUMN default_league TEXT NOT NULL DEFAULT 'smart' CHECK (default_league IN ('smart','NFL','NCAAF','NCAAB'))" },
+  { table: 'users', column: 'scroll_to_live', ddl: 'ALTER TABLE users ADD COLUMN scroll_to_live INTEGER NOT NULL DEFAULT 1' },
   { table: 'users', column: 'notify_report', ddl: 'ALTER TABLE users ADD COLUMN notify_report INTEGER NOT NULL DEFAULT 1' },
   { table: 'users', column: 'report_seen', ddl: 'ALTER TABLE users ADD COLUMN report_seen INTEGER' },
   { table: 'users', column: 'theme', ddl: "ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'dark' CHECK (theme IN ('dark','light','system'))" },

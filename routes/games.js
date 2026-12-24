@@ -283,6 +283,31 @@ router.get('/:id/matchup', requireAuth, async (req, res) => {
   res.json({ away: teamAsOf(awaySched, kickoff), home: teamAsOf(homeSched, kickoff) });
 });
 
+// What's on in one league's week, for choosing which tab the Picks page
+// opens on (public/js/open-at.js): how many games are on now, the next
+// kickoff, and the latest kickoff already played. Covers every game with a
+// card there: straight-up games, and games with a spread pick. A game past
+// its kickoff that ESPN hasn't started yet counts as on for 6 hours, so a
+// postponed one doesn't count forever.
+const slateStmt = db.prepare(
+  `SELECT status, start_time FROM games g
+   WHERE league = ? AND season_year = ? AND week = ?
+     AND (included = 1 OR EXISTS (
+       SELECT 1 FROM props p WHERE p.game_id = g.id AND p.kind = 'spread' AND p.included = 1))
+   ORDER BY start_time ASC`
+);
+const LATE_START_MS = 6 * 60 * 60 * 1000;
+function slateSummary(league, year, week, now) {
+  const out = { live: 0, next: null, last: null };
+  for (const g of slateStmt.all(league, year, week)) {
+    const since = now - new Date(g.start_time).getTime();
+    if (g.status === 'in_progress' || (g.status === 'scheduled' && since >= 0 && since < LATE_START_MS)) out.live += 1;
+    else if (g.status === 'final') out.last = g.start_time;
+    else if (since < 0 && !out.next) out.next = g.start_time;
+  }
+  return out;
+}
+
 // GET /api/games/current-week?year=2026
 // Best guess at the "active" week for each league. The primary source is
 // ESPN's own live schedule (services/espn.fetchCurrentWeek) — the real
@@ -311,6 +336,8 @@ router.get('/:id/matchup', requireAuth, async (req, res) => {
 // that year ({ NFL: { 19: { name: 'Wild Card', dates: null } }, ... }), so
 // the pages can say "Wild Card" or "Bowls (Dec 13–20)" instead of "Week 19".
 // Read from ESPN's calendar, which is cached and warmed at startup.
+//
+// slate says what's on in each league's `weeks` week (see slateSummary).
 router.get('/current-week', requireAuth, async (req, res) => {
   const footballYear = Number(req.query.year) || new Date().getFullYear();
   const GRACE_MS = 6 * 60 * 60 * 1000;
@@ -367,7 +394,10 @@ router.get('/current-week', requireAuth, async (req, res) => {
     admin_weeks[league] = active ? active.week : rows[rows.length - 1].week + 1;
   }
 
-  res.json({ weeks, admin_weeks, years, week_names });
+  const slate = Object.fromEntries(
+    leagues.map((lg) => [lg, weeks[lg] ? slateSummary(lg, years[lg], weeks[lg], now) : null])
+  );
+  res.json({ weeks, admin_weeks, years, week_names, slate });
 });
 
 // GET /api/games/weeks - distinct league/week/year combos available, for nav

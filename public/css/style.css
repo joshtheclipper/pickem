@@ -234,6 +234,40 @@ body.has-tabnav .wrap { padding-bottom: calc(110px + var(--tabnav-space) + env(s
 .tabbar {
   display: flex; gap: 8px; margin: 16px 0 6px; align-items: center; flex-wrap: wrap;
 }
+/* The Picks page's league tabs and week arrows stay on screen: pinned
+   under the phone's status bar while the games scroll beneath. Edge to edge
+   so nothing shows beside them, and on one row on a phone. .pinned (set by
+   index.html) adds the line below and fills in behind the status bar. */
+#picksView .tabbar {
+  position: sticky; top: env(safe-area-inset-top); z-index: 50;
+  flex-wrap: nowrap;
+  margin: 8px -16px 0; padding: 8px 16px;
+  background: var(--bg);
+  border-bottom: 1px solid transparent;
+}
+#picksView .tabbar.pinned { border-bottom-color: var(--line); }
+#picksView .tabbar.pinned::before {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 100%;
+  height: env(safe-area-inset-top); background: var(--bg);
+}
+@media (max-width: 480px) {
+  #picksView .tabbar { gap: 6px; }
+  #picksView .league-tab { padding: 0 9px; font-size: 0.78rem; }
+  #picksView .league-tab .league-logo { display: none; }
+  #picksView .week-nav { gap: 2px; min-width: 0; }
+  #picksView .week-nav span { min-width: 0; font-size: 1.1rem; letter-spacing: 0.02em; }
+  #picksView .week-nav span small { letter-spacing: 0.02em; }
+  #picksView .week-nav button { width: 36px; flex: none; }
+}
+.prop-jump {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 49;
+  height: 38px; padding: 0 16px; border-radius: 999px; cursor: pointer;
+  background: var(--accent); border: 1px solid var(--accent-border); color: var(--on-accent);
+  font-family: var(--font-body); font-size: 0.82rem; font-weight: 800; white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+.prop-jump[hidden] { display: none; }
+
 /* Segmented control: league tabs wrapped in .seg */
 .seg {
   display: inline-flex;

@@ -70,7 +70,7 @@ router.post('/logout', (req, res) => {
 router.get('/me', requireAuth, (req, res) => {
   const row = db
     .prepare(
-      `SELECT u.id, u.username, u.is_admin, u.theme, u.created_at, u.whats_new_seen, u.whats_new_auto, u.hidden_leagues, u.report_seen, a.updated_at AS avatar_v
+      `SELECT u.id, u.username, u.is_admin, u.theme, u.created_at, u.whats_new_seen, u.whats_new_auto, u.hidden_leagues, u.default_league, u.scroll_to_live, u.report_seen, a.updated_at AS avatar_v
        FROM users u LEFT JOIN user_avatars a ON a.user_id = u.id
        WHERE u.id = ?`
     )
@@ -81,6 +81,7 @@ router.get('/me', requireAuth, (req, res) => {
       ...row,
       is_admin: !!row.is_admin,
       whats_new_auto: !!row.whats_new_auto,
+      scroll_to_live: !!row.scroll_to_live,
       hidden_leagues: row.hidden_leagues ? row.hidden_leagues.split(',') : [],
       // The weekly report to pop up, if there's one this player hasn't seen.
       report_unseen: reports.unseenFor(row),
@@ -102,7 +103,33 @@ router.post('/leagues', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'Keep at least one league showing' });
   }
   db.prepare('UPDATE users SET hidden_leagues = ? WHERE id = ?').run(clean.join(','), req.user.id);
-  res.json({ ok: true, hidden_leagues: clean });
+  // A hidden league can't be the default one: that goes back to Smart.
+  const { default_league: current } = db.prepare('SELECT default_league FROM users WHERE id = ?').get(req.user.id);
+  const default_league = clean.includes(current) ? 'smart' : current;
+  if (default_league !== current) {
+    db.prepare('UPDATE users SET default_league = ? WHERE id = ?').run(default_league, req.user.id);
+  }
+  res.json({ ok: true, hidden_leagues: clean, default_league });
+});
+
+// POST /api/auth/default-league  { default_league: 'smart' | 'NFL' | 'NCAAF' | 'NCAAB' }
+// Which tab the Picks page opens on (see public/js/open-at.js).
+router.post('/default-league', requireAuth, (req, res) => {
+  const { default_league: next } = req.body || {};
+  if (next !== 'smart' && !LEAGUES.includes(next)) {
+    return res.status(400).json({ error: 'default_league must be smart or a league' });
+  }
+  db.prepare('UPDATE users SET default_league = ? WHERE id = ?').run(next, req.user.id);
+  res.json({ ok: true, default_league: next });
+});
+
+// POST /api/auth/scroll-to-live  { on: true|false }
+// Whether the Picks page scrolls down to the live games by itself.
+router.post('/scroll-to-live', requireAuth, (req, res) => {
+  const { on } = req.body || {};
+  if (typeof on !== 'boolean') return res.status(400).json({ error: 'on must be true or false' });
+  db.prepare('UPDATE users SET scroll_to_live = ? WHERE id = ?').run(on ? 1 : 0, req.user.id);
+  res.json({ ok: true, scroll_to_live: on });
 });
 
 // POST /api/auth/whats-new  { seen?: '<release>', auto?: true|false }
