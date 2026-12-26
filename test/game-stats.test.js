@@ -38,7 +38,7 @@ test('football: stats, scoring, chance to win and leaders on our sides', () => {
   assert.equal(stat(out, '3rd down').away, '6/11');
   assert.equal(stat(out, 'Possession').homeN, 36 * 60 + 19);
   assert.equal(stat(out, 'Turnovers').lowerWins, true);
-  assert.deepEqual(out.scoring[1], { period: 2, clock: '3:27', side: 'away', text: 'A score', away: 7, home: 7 });
+  assert.deepEqual(out.scoring[1], { turnover: false, tag: 'TD', period: 2, clock: '3:27', side: 'away', text: 'A score', away: 7, home: 7, point: 3, swing: 20 });
   assert.deepEqual(out.winProb.scores, [[0.25, 75], [0.75, 50]]);
   assert.deepEqual(out.winProb.points.at(-1).slice(0, 2), [1, 100]);
   assert.deepEqual(out.leaders, [{ label: 'Passing yards',
@@ -113,6 +113,58 @@ test('each chance-to-win point carries its clock and score', () => {
   const swapped = normalizeGameStats(nfl({ drives }), { ...game, home_team_abbr: 'GB', away_team_abbr: 'CHI' }).winProb.points;
   assert.deepEqual(swapped[1].slice(4), [7, 0]);
   assert.deepEqual(normalizeGameStats(nfl(), game).winProb.points[0].slice(2), [null, '', null, null]);
+});
+
+test('chance-to-win plays ESPN lists out of order go in game clock order', () => {
+  const at = (id, period, clock, awayScore = 0, homeScore = 0) => ({ id, period: { number: period }, clock: { displayValue: clock }, awayScore, homeScore });
+  const clocks = (plays, over = {}) => normalizeGameStats(nfl({ drives: { previous: [{ plays }] }, ...over }), game).winProb;
+  // p1 (a score) belongs after p2 and p3; p2 and p3 share a clock and keep their order.
+  const { points, scores } = clocks([at('p0', 1, '15:00'), at('p1', 2, '0:16', 0, 7), at('p2', 2, '2:00'), at('p3', 2, '2:00', 3, 0), at('p4', 3, '15:00', 0, 7)]);
+  assert.deepEqual(points.map((p) => p[3]), ['15:00', '2:00', '2:00', '0:16', '15:00']);
+  assert.deepEqual(points.map((p) => p[0]), [0, 0.25, 0.5, 0.75, 1]);
+  assert.deepEqual(points.map((p) => p[1]), [60, 70, 50, 75, 100]);
+  assert.deepEqual(scores, [[0.75, 75], [0.5, 50]]); // the dots move with their plays
+  const { scoring } = normalizeGameStats(nfl({ winprobability: Array.from({ length: 1000 }, (_, i) => ({ homeWinPercentage: i / 1000, playId: `x${i}` })).concat({ homeWinPercentage: 0.42, playId: 'p1' }, { homeWinPercentage: 0.5, playId: 'end' }) }), game);
+  assert.equal(typeof scoring[0].point, 'number'); // found among the thinned points
+  assert.equal(scoring[1].point, null); // not on the chart
+  // The newest play stays last, even with an old clock.
+  const late = clocks([at('p0', 1, '15:00'), at('p1', 1, '9:00'), at('p2', 1, '41.2'), at('p3', 2, '15:00'), at('p4', 1, '9:00', 0, 3)]).points;
+  assert.deepEqual(late.at(-1), [1, 100, 2, '15:00', 0, 3]);
+});
+
+test('at a clock that stands still, a score comes before the plays at the new score', () => {
+  const at = (id, awayScore, homeScore) => ({ id, period: { number: 3 }, clock: { displayValue: '10:16' }, awayScore, homeScore });
+  const plays = [at('p0', 0, 0), at('p2', 0, 3), at('p3', 0, 0), at('p1', 0, 3), at('p4', 0, 3)];
+  const kick = { ...plays[3], team: { id: '3' }, text: 'C. Santos 33 yd FG GOOD', scoringType: { name: 'field-goal' } };
+  const wp = [['p0', 0.6], ['p2', 0.79], ['p3', 0.64], ['p1', 0.66], ['p4', 0.7]].map(([playId, homeWinPercentage]) => ({ playId, homeWinPercentage }));
+  const { winProb, scoring } = normalizeGameStats(nfl({ drives: { previous: [{ plays }] }, scoringPlays: [kick], winprobability: wp }), game);
+  assert.deepEqual(winProb.points.map((p) => p[1]), [60, 64, 66, 79, 70]);
+  assert.deepEqual([scoring[0].tag, scoring[0].point, scoring[0].swing], ['FG', 2, 2]);
+});
+
+test('turnovers join the scoring plays, on the side that got the ball', () => {
+  const at = (id, clock, type, text, start, end, over = {}) => ({ id, period: { number: 1 }, clock: { displayValue: clock }, type: { text: type }, text, start: { team: { id: start } }, end: { team: { id: end } }, awayScore: 0, homeScore: 0, ...over });
+  const plays = [
+    at('p0', '14:00', 'Pass Interception Return', 'J.Love pass INTERCEPTED by K.Byard III at CHI 37. K.Byard III to GB 49.', '9', '3'),
+    at('p1', '3:27', 'Interception Return Touchdown', 'returned for a score', '9', '3'), // in scoringPlays too: once
+    at('p2', '2:00', 'Fumble Recovery (Opponent)', 'D.Swift FUMBLES (X.McKinney), RECOVERED by GB-E.Cooper at GB 39.', '3', '9'),
+    at('p4', '1:50', 'Fumble Recovery (Own)', 'fumbled, recovered by CHI #1 A.Back at CHI20', '3', '3'),
+    at('x5', '1:40', 'Fumble', 'fumbled, out of bounds', '3', '3'),
+    at('x6', '1:30', 'Pass Incompletion', 'INTERCEPTED by X.McKinney at GB 2. The play was REVERSED. Pass incomplete.', '3', '3'),
+    at('x7', '1:20', 'Penalty', 'pass intercepted by #4 J.Mc at TEX29 PENALTY NO PLAY', '3', '9'),
+    at('x9', '1:15', 'Punt Return', '#37 O.Doyle punt 44 yards muffed by #21 R.N at GB20 recovered by CHI #29 A.de Boachie at GB29', '3', '3'),
+    at('x10', '1:14', 'Punt Return', 'punt 44 yards muffed by #8 E.James at GB16 recovered by GB #8 E.James at GB16', '3', '9'),
+    at('x8', '1:10', 'Fumble Recovery (Opponent)', 'sacked, fumble by #7 B.P recovered by NU  #47 M.Kilbane at UVA00', '9', '3'),
+  ];
+  const { scoring } = normalizeGameStats(nfl({ drives: { previous: [{ plays }] } }), game);
+  assert.deepEqual(scoring.map((p) => [p.turnover, p.side, p.text, p.point]), [
+    [true, 'home', 'K. Byard III interception', 0],
+    [false, 'home', 'A score', 1],
+    [true, 'away', 'E. Cooper fumble recovery', 2],
+    [true, 'home', 'A. de Boachie fumble recovery', null],
+    [true, 'home', 'M. Kilbane fumble recovery', null],
+    [false, 'away', 'A score', 3],
+  ]);
 });
 
 test('scoring plays are cut down to one line', () => {

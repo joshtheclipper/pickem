@@ -1486,6 +1486,10 @@ button.admin-edited-badge:focus-visible { outline: 2px solid var(--red); outline
 .gs-line thead th:last-child { padding-right: 0; }
 .gs-line tbody .gs-total.lead { color: var(--accent-text); }
 
+/* The teams' colors, set per game: see js/team-colors.js. */
+.gs-colors { --home-line: var(--home-dark); --away-line: var(--away-dark); --home-ink: var(--home-ink-dark); --away-ink: var(--away-ink-dark); }
+:root[data-theme="light"] .gs-colors { --home-line: var(--home-light); --away-line: var(--away-light); --home-ink: var(--home-ink-light); --away-ink: var(--away-ink-light); }
+
 .gs-stat { padding: 5px 0; }
 .gs-vals { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; font-size: 0.75rem; font-weight: 700; color: var(--dim); }
 .gs-vals b { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
@@ -1493,7 +1497,8 @@ button.admin-edited-badge:focus-visible { outline: 2px solid var(--red); outline
 .gs-vals b.lead { color: var(--text); }
 .gs-bar { display: flex; gap: 3px; height: 6px; margin-top: 3px; }
 .gs-bar i { flex: 1 1 0; min-width: 4px; border-radius: 3px; background: var(--faint); opacity: 0.6; }
-.gs-bar i.lead { background: var(--accent-border); opacity: 1; }
+.gs-bar i.lead { background: var(--home-line); opacity: 1; }
+.gs-bar i.away.lead { background: var(--away-line); }
 
 .gs-logo { width: 22px; height: 22px; object-fit: contain; vertical-align: middle; }
 .gs-line .gs-logo { display: block; }
@@ -1506,11 +1511,9 @@ button.admin-edited-badge:focus-visible { outline: 2px solid var(--red); outline
 .gs-chance .gs-then .gs-logo { width: 18px; height: 18px; vertical-align: -4px; }
 /* Drag sideways to look back through the game; up and down still scrolls. */
 .gs-plot {
-  --home-line: var(--home-dark); --away-line: var(--away-dark); /* set per game, see js/team-colors.js */
-  position: relative; height: 116px; margin: 0 5px; cursor: crosshair;
+  position: relative; height: 190px; margin: 0 5px 4px; cursor: crosshair;
   touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-:root[data-theme="light"] .gs-plot { --home-line: var(--home-light); --away-line: var(--away-light); }
 .gs-plot::before { content: ''; position: absolute; inset: -8px -10px; } /* easier to hit */
 .gs-plot:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 6px; border-radius: 4px; }
 .gs-plot svg { display: block; position: relative; width: 100%; height: 100%; overflow: visible; }
@@ -1521,14 +1524,51 @@ button.admin-edited-badge:focus-visible { outline: 2px solid var(--red); outline
 .gs-plot polyline { fill: none; stroke: var(--home-line); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .gs-plot polyline.away { stroke: var(--away-line); }
 .gs-plot i { position: absolute; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--text); border: 2px solid var(--surface2); pointer-events: none; }
+.gs-mark { position: absolute; width: 0; height: 0; pointer-events: none; }
+.gs-mark .gs-dot { width: 10px; height: 10px; margin: -5px; background: var(--home-line); }
+.gs-mark.away .gs-dot { background: var(--away-line); }
+.gs-stem { position: absolute; left: -0.75px; width: 1.5px; background: var(--home-line); }
+.gs-mark.away .gs-stem { background: var(--away-line); }
+.gs-tag {
+  display: inline-block; box-sizing: border-box; height: 15px; padding: 0 5px; border-radius: 4.5px;
+  background: var(--home-line); color: var(--home-ink);
+  font-family: var(--font-display); font-weight: 700; font-size: 0.75rem; line-height: 15px; text-align: center; white-space: nowrap;
+}
+.gs-tag.away { background: var(--away-line); color: var(--away-ink); }
+.gs-tag.turnover { background: var(--surface2); color: var(--text); border: 1.5px solid var(--home-line); padding: 0 4px; line-height: 12px; }
+.gs-tag.turnover.away { border-color: var(--away-line); }
+.gs-mark .gs-tag { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%) translateY(-18px); box-shadow: 0 0 0 1.5px var(--surface2); }
+.gs-chart { position: relative; }
+/* Sits where the clock and score go while looking back, so it makes way. */
+.gs-tags-btn {
+  position: absolute; top: 4px; right: 4px; z-index: 1; width: 44px; height: 44px; padding: 0;
+  display: grid; place-items: center; background: none; border: 0; border-radius: 10px;
+  color: var(--dim); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.gs-tags-btn:focus-visible { outline: 2px solid var(--accent-border); outline-offset: -4px; }
+@media (hover: hover) { .gs-tags-btn:hover { color: var(--text); } }
+.gs-chart:has(.gs-plot.scrub) .gs-tags-btn { visibility: hidden; }
+.gs-slash { display: none; }
+.hide-tags .gs-slash { display: inline; }
+/* Hidden, not gone: placeTags still measures them. */
+.hide-tags .gs-mark .gs-tag, .hide-tags .gs-stem { visibility: hidden; }
+.hide-tags .gs-mark.turnover .gs-dot { background: var(--surface2); border-color: var(--home-line); box-shadow: 0 0 0 1.5px var(--surface2); }
+.hide-tags .gs-mark.turnover.away .gs-dot { border-color: var(--away-line); }
+.gs-play .gs-tag { justify-self: center; font-weight: 700; }
+.gs-result { text-align: right; }
+.gs-swing { display: block; font-size: 0.75rem; font-weight: 700; line-height: 1.2; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gs-cursor { display: none; position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--dim); pointer-events: none; }
 .gs-plot.scrub .gs-cursor { display: block; }
 .gs-cursor i { left: 1px; width: 16px; height: 16px; margin: -8px; background: var(--home-line); border-width: 3px; }
 .gs-cursor.away i { background: var(--away-line); }
-.gs-hint { margin-top: 10px; text-align: center; font-size: 0.72rem; font-weight: 700; color: var(--dim); }
 
 .gs-plays { list-style: none; margin: 0; padding: 0; }
-.gs-plays li { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 0; font-size: 0.86rem; font-weight: 600; line-height: 1.3; }
+.gs-play { display: grid; grid-template-columns: 54px 30px minmax(0, 1fr) auto; gap: 8px; align-items: center; box-sizing: border-box; width: calc(100% + 16px); min-height: 44px; margin: 0 -8px; padding: 8px; font: inherit; font-size: 0.86rem; font-weight: 600; line-height: 1.3; }
+button.gs-play { background: none; border: 0; border-radius: 8px; color: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.gs-play[aria-pressed="true"] { background: var(--accent-soft); }
+button.gs-play[aria-pressed="true"] .gs-when { color: var(--accent-text); }
+button.gs-play:focus-visible { outline: 2px solid var(--accent-border); outline-offset: -2px; }
+@media (hover: hover) { button.gs-play:hover .gs-when { color: var(--text); } }
 .gs-plays li + li { border-top: 1px solid var(--line); }
 .gs-plays b { font-weight: 800; }
 .gs-when { font-size: 0.76rem; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }

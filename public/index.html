@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-26c">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-26h">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -1397,10 +1397,11 @@
       const matchupBtn = card.querySelector('.matchup-btn');
       const matchupPanel = card.querySelector('.matchup-panel');
       const started = g.status !== 'scheduled';
-      if (!statsUi.has(key)) statsUi.set(key, { tab: 'stats', scroll: 0 });
-      const ui = statsUi.get(key); // the tab on show and how far its list is scrolled
+      if (!statsUi.has(key)) statsUi.set(key, { tab: 'stats', scroll: 0, play: null });
+      const ui = statsUi.get(key); // the tab on show, how far its list is scrolled, and the scoring play picked out on the chart
       let shown = null; // the HTML on screen, so an unchanged refresh leaves it alone
       let shownStats = null; // the stats that HTML was drawn from
+      let scrub = null; // the chart's controls, once the game has started
 
       // fromTap: slide open and scroll into view; otherwise (put back after
       // a refresh) appear as it was.
@@ -1420,6 +1421,7 @@
         fillPanel(matchupPanel, html, opts);
         wireScrollFade(matchupPanel);
         if (!started) return;
+        scrub.showPlay();
         if (focused) matchupPanel.querySelector(`[data-tab="${ui.tab}"]`).focus({ preventScroll: true });
         const list = matchupPanel.querySelector('.mu-scroll');
         if (list) {
@@ -1477,7 +1479,7 @@
       if (started) {
         const pickTab = (tab) => {
           if (tab === ui.tab) return;
-          Object.assign(ui, { tab, scroll: 0 });
+          Object.assign(ui, { tab, scroll: 0, play: null });
           fill(true);
         };
         matchupPanel.addEventListener('click', (e) => {
@@ -1491,7 +1493,7 @@
           const ids = statsTabs(g).map(([id]) => id);
           pickTab(ids[(ids.indexOf(ui.tab) + step + ids.length) % ids.length]);
         });
-        attachScrub(matchupPanel, g, () => shownStats);
+        scrub = attachScrub(matchupPanel, g, () => shownStats, ui);
         // Called after each 30s poll: a card whose own data hasn't changed
         // isn't redrawn, but the stats inside it may have moved on.
         card._refreshStats = () => { if (drawerOpen(matchupPanel) && ui.tab !== 'matchup') fillStats(); };
@@ -1519,7 +1521,7 @@
       const has = data && data.available;
       return [
         ['stats', 'Stats'],
-        has && (data.winProb || data.scoring.length || data.leadChanges !== null) && ['flow', g.league === 'NCAAB' ? 'Flow' : 'Scoring'],
+        has && (data.winProb || data.scoring.length || data.leadChanges !== null) && ['flow', g.league === 'NCAAB' ? 'Flow' : 'Timeline'],
         has && data.leaders.length && ['players', 'Players'],
         ['matchup', 'Matchup'],
       ].filter(Boolean);
@@ -1561,7 +1563,65 @@
         <tbody>${row('away')}${row('home')}</tbody></table></div>`;
     }
 
-    // Each stat as a bar split between the teams, the better side lit up.
+    // A play's tag, on the chart and in the list: TD, FG, INT... in the color
+    // of the team it helped; turnovers are outlined.
+    function tagHtml(p, attrs = '') {
+      return `<b class="gs-tag ${p.side || ''}${p.turnover ? ' turnover' : ''}"${attrs}>${escapeHtml(p.tag)}</b>`;
+    }
+
+    // The button over the chart that hides its tags, leaving the dots: for
+    // every game, remembered on this device.
+    const TAGS_KEY = 'pickem_hide_tags';
+    let tagsHidden = false;
+    try { tagsHidden = localStorage.getItem(TAGS_KEY) === '1'; } catch { /* private mode */ }
+    document.documentElement.classList.toggle('hide-tags', tagsHidden);
+    function toggleTags() {
+      tagsHidden = !tagsHidden;
+      document.documentElement.classList.toggle('hide-tags', tagsHidden);
+      document.querySelectorAll('.gs-tags-btn').forEach((b) => b.setAttribute('aria-pressed', String(!tagsHidden)));
+      try { localStorage.setItem(TAGS_KEY, tagsHidden ? '1' : '0'); } catch { /* private mode */ }
+    }
+    const TAGS_BTN = `<button type="button" class="gs-tags-btn" aria-label="Tags on the chart">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor"/><path class="gs-slash" d="M21 3 3 21"/></svg></button>`;
+
+    // Puts each tag on the chart above or below its point, clear of the other
+    // tags and points. Needs the chart's size, so it runs once it has one.
+    const TAG_STEP = 17;
+    function placeTags(plot) {
+      const { offsetWidth: w, offsetHeight: h } = plot;
+      if (!w) return;
+      const marks = [...plot.querySelectorAll('.gs-mark')].map((el) => {
+        const tag = el.querySelector('.gs-tag');
+        return { el, tag, x: (Number(el.dataset.x) / 100) * w, y: (Number(el.dataset.y) / 100) * h, half: tag.offsetWidth / 2 };
+      });
+      const placed = [];
+      for (const m of marks) {
+        const x = Math.min(w - m.half + 4, Math.max(m.half - 4, m.x));
+        const free = (y) => y >= 2 && y <= h - 2
+          && !placed.some((p) => Math.abs(p.x - x) < p.half + m.half + 2 && Math.abs(p.y - y) < TAG_STEP)
+          && !marks.some((o) => o !== m && Math.abs(o.x - x) < m.half + 3 && Math.abs(o.y - y) < 10);
+        const steps = [1, 2, 3, 4, 5].flatMap((n) => [m.y - n * TAG_STEP - 1, m.y + n * TAG_STEP + 1]);
+        const y = steps.find(free) ?? (m.y > h / 2 ? steps[0] : steps[1]);
+        placed.push({ x, y, half: m.half });
+        m.tag.style.transform = `translate(-50%, -50%) translate(${x - m.x}px, ${y - m.y}px)`;
+        const stem = m.el.querySelector('.gs-stem');
+        stem.style.top = `${Math.min(0, y - m.y)}px`;
+        stem.style.height = `${Math.abs(y - m.y)}px`;
+      }
+    }
+    const tagSizer = new ResizeObserver((entries) => entries.forEach((e) => placeTags(e.target)));
+
+    // Both teams' colors for a .gs-colors element, for each theme.
+    function colorCss(data) {
+      return ['dark', 'light'].map((theme) => {
+        const c = teamColors.chartColors(data.colors.away, data.colors.home, theme);
+        const ink = (hex) => (teamColors.contrast(hex.slice(1), 'ffffff') >= teamColors.contrast(hex.slice(1), '0e1318') ? '#fff' : '#0e1318');
+        return `--away-${theme}:${c.away};--home-${theme}:${c.home};--away-ink-${theme}:${ink(c.away)};--home-ink-${theme}:${ink(c.home)}`;
+      }).join(';');
+    }
+
+    // Each stat as a bar split between the teams, the better side in its
+    // team's color (the same as on the chance-to-win chart).
     function teamStatsHtml(data, teams) {
       if (!data.stats.length) return '<div class="empty" style="padding:14px 12px">No team stats yet.</div>';
       const rows = data.stats.map((s) => {
@@ -1573,10 +1633,10 @@
         return `
           <div class="gs-stat">
             <div class="gs-vals"><b${cls('away')}>${escapeHtml(s.away)}</b><span>${s.label}</span><b${cls('home')}>${escapeHtml(s.home)}</b></div>
-            <div class="gs-bar" aria-hidden="true"><i${cls('away')} style="flex-grow:${share}"></i><i${cls('home')} style="flex-grow:${100 - share}"></i></div>
+            <div class="gs-bar" aria-hidden="true"><i class="away${better === 'away' ? ' lead' : ''}" style="flex-grow:${share}"></i><i class="home${better === 'home' ? ' lead' : ''}" style="flex-grow:${100 - share}"></i></div>
           </div>`;
       }).join('');
-      return `<div class="gs-block"><div class="gs-sides"><span>${teams.away}</span><span>${teams.home}</span></div>${rows}</div>`;
+      return `<div class="gs-block gs-colors" style="${colorCss(data)}"><div class="gs-sides"><span>${teams.away}</span><span>${teams.home}</span></div>${rows}</div>`;
     }
 
     // How the panel names the teams: { away, home }, each its logo (or its
@@ -1614,12 +1674,17 @@
     }
 
     // Slide a finger along the chance-to-win chart (or hover, or use the
-    // arrow keys) to look back through the game. Up and down still scrolls
-    // the page, and lifting the finger goes back to now.
+    // arrow keys) to look back through the game. A flick up or down still
+    // scrolls the page, but once a slide has started the page stays put
+    // wherever the finger goes. Lifting the finger goes back to now. Tapping
+    // a score or turnover, or its tag (`ui.play`, its place in data.scoring) holds
+    // the chart on it until it's tapped again or the chart is touched.
     const SCRUB_HOLD_MS = 120; // a resting finger starts it too
-    function attachScrub(panel, g, getStats) {
+    const TAG_REACH = 16; // px from a tag or its dot that still counts as tapping it
+    function attachScrub(panel, g, getStats, ui) {
       let touch = null; // { id, x, y, timer } while a finger is down
       let at = null; // the point on show
+      let playBefore = null; // ui.play when the chart was pressed: a slow tap scrubs, which drops it
       const show = (plot, i) => {
         const data = getStats();
         const pts = data.winProb.points;
@@ -1627,7 +1692,7 @@
         plot.classList.add('scrub');
         const cursor = plot.querySelector('.gs-cursor');
         cursor.style.left = `${pts[at][0] * 100}%`;
-        cursor.firstElementChild.style.top = `${100 - pts[at][1]}%`;
+        cursor.firstElementChild.style.top = `${chartY(pts)(pts[at][1])}%`;
         cursor.classList.toggle('away', pts[at][1] < 50);
         const text = panel.querySelector('.gs-chance');
         text.innerHTML = chanceHtml(g, data, at);
@@ -1637,7 +1702,27 @@
         spoken.querySelectorAll('span').forEach((el) => el.prepend(' '));
         plot.setAttribute('aria-valuetext', spoken.textContent.replace(/\s+/g, ' ').trim());
       };
+      // On the chart itself, not the panel: a listener that can block
+      // scrolling makes the browser wait for it.
+      const holdPage = (e) => { if (scrubbing && e.cancelable) e.preventDefault(); };
+      // Marks the picked play in the list and on the chart; also called
+      // after a redraw, to put it back.
+      const showPlay = () => {
+        const plot = panel.querySelector('.gs-plot');
+        const tagsBtn = panel.querySelector('.gs-tags-btn');
+        if (tagsBtn) tagsBtn.setAttribute('aria-pressed', String(!tagsHidden));
+        if (plot) { // doing either again changes nothing
+          plot.addEventListener('touchmove', holdPage, { passive: false });
+          tagSizer.observe(plot);
+        }
+        const play = plot && ui.play !== null && getStats().scoring[ui.play];
+        if (!play || play.point === null) ui.play = null;
+        panel.querySelectorAll('[data-play]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.play) === ui.play)));
+        if (ui.play !== null) show(plot, play.point);
+      };
+      const dropPlay = () => { if (ui.play !== null) { ui.play = null; showPlay(); } };
       const showAt = (plot, clientX) => {
+        dropPlay();
         const r = plot.getBoundingClientRect();
         const x = (clientX - r.left) / r.width;
         const pts = getStats().winProb.points;
@@ -1650,7 +1735,7 @@
         touch = null;
         scrubbing = false;
         const plot = panel.querySelector('.gs-plot.scrub');
-        if (plot) {
+        if (plot && ui.play === null) {
           at = null;
           plot.classList.remove('scrub');
           panel.querySelector('.gs-chance').innerHTML = chanceHtml(g, getStats());
@@ -1666,6 +1751,7 @@
 
       panel.addEventListener('pointerdown', (e) => {
         const plot = e.target.closest('.gs-plot');
+        if (plot && e.isPrimary) playBefore = ui.play;
         if (!plot || e.pointerType === 'mouse' || !e.isPrimary) return;
         touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
         touch.timer = setTimeout(() => { if (touch && plot.isConnected) start(plot); }, SCRUB_HOLD_MS);
@@ -1696,28 +1782,78 @@
         const to = plot && { ArrowLeft: now - 1, ArrowRight: now + 1, Home: 0, End: last }[e.key];
         if (to === undefined || to === null) return;
         e.preventDefault();
+        dropPlay();
         show(plot, to);
       });
       panel.addEventListener('focusout', (e) => { if (e.target.closest('.gs-plot')) stop(); });
+      // The play in data.scoring whose tag or dot is nearest a tap on the
+      // chart, or null.
+      const playNear = (plot, x, y) => {
+        let best = null;
+        let reach = TAG_REACH;
+        plot.querySelectorAll(tagsHidden ? '.gs-mark .gs-dot' : '.gs-mark .gs-tag, .gs-mark .gs-dot').forEach((el) => {
+          const r = el.getBoundingClientRect();
+          const away = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+          if (away < reach) { reach = away; best = Number(el.parentElement.dataset.n); }
+        });
+        return best;
+      };
+      panel.addEventListener('click', (e) => {
+        if (e.target.closest('.gs-tags-btn')) { toggleTags(); return; }
+        const b = e.target.closest('[data-play]');
+        const plot = e.target.closest('.gs-plot');
+        if (!b && !plot) return;
+        const n = b ? Number(b.dataset.play) : playNear(plot, e.clientX, e.clientY);
+        if (n === null && e.pointerType === 'mouse') return; // still hovering: keep showing that point
+        ui.play = n === (b ? ui.play : playBefore) ? null : n;
+        showPlay();
+        if (ui.play === null) { stop(); return; }
+        // Far down a long list the chart may be off the top: bring it back.
+        const header = document.querySelector('.scorebar');
+        const top = Math.max(pinnedBottom(), header ? header.getBoundingClientRect().bottom : 0) + 8;
+        const by = panel.querySelector('.gs-chance').getBoundingClientRect().top - top;
+        if (by < 0) window.scrollBy({ top: by, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+      });
+      return { showPlay };
+    }
+
+    // How far down the chart (0-100) a home chance to win sits. The chart
+    // covers only the range the game has used, so a one-sided game doesn't
+    // leave half of it empty. The middle line is always in it, and it never
+    // zooms in past CHART_MIN_SPAN points, so small swings still look small.
+    const CHART_MIN_SPAN = 50;
+    function chartY(pts) {
+      const all = pts.map((p) => p[1]);
+      let lo = Math.max(0, Math.min(50, ...all) - 4);
+      let hi = Math.min(100, Math.max(50, ...all) + 4);
+      const short = CHART_MIN_SPAN - (hi - lo);
+      if (short > 0) {
+        lo -= short / 2;
+        hi += short / 2;
+        if (hi > 100) { lo -= hi - 100; hi = 100; }
+        if (lo < 0) { hi -= lo; lo = 0; }
+      }
+      return (p) => ((hi - p) / (hi - lo)) * 100;
     }
 
     // The chart line cut where it crosses the middle, so each stretch can be
     // in the color of the team more likely to win: [{ side, points, from, to }].
-    function chartRuns(pts) {
+    function chartRuns(pts, yOf) {
+      const mid = yOf(50);
       const runs = [];
       let run = null;
       const add = (x, y) => { run.xy.push([x, y]); };
       pts.forEach(([px, p], i) => {
         const x = px * 100;
-        const y = 100 - p;
+        const y = yOf(p);
         const side = p > 50 ? 'home' : p < 50 ? 'away' : run ? run.side : 'home';
         if (!run) run = { side, xy: [] };
         else if (side !== run.side) {
-          const [x0, y0] = [pts[i - 1][0] * 100, 100 - pts[i - 1][1]];
-          const cross = x0 + ((50 - y0) / (y - y0)) * (x - x0);
-          add(cross, 50);
+          const [x0, y0] = [pts[i - 1][0] * 100, yOf(pts[i - 1][1])];
+          const cross = x0 + ((mid - y0) / (y - y0)) * (x - x0);
+          add(cross, mid);
           runs.push(run);
-          run = { side, xy: [[cross, 50]] };
+          run = { side, xy: [[cross, mid]] };
         }
         add(x, y);
       });
@@ -1729,28 +1865,31 @@
     }
 
     // The chance to win over the game so far (home above the middle line,
-    // away below; a dot at each score), then the scoring plays.
+    // away below; a tag at each score and turnover), then those
+    // plays, newest first.
     function flowHtml(g, data, teams) {
       let chart = '';
       if (data.winProb) {
         const pts = data.winProb.points;
-        const runs = chartRuns(pts);
-        const css = ['dark', 'light'].map((theme) => {
-          const c = teamColors.chartColors(data.colors.away, data.colors.home, theme);
-          return `--away-${theme}:${c.away};--home-${theme}:${c.home}`;
-        }).join(';');
+        const yOf = chartY(pts);
+        const mid = yOf(50);
+        const runs = chartRuns(pts, yOf);
         chart = `
-          <div class="gs-block">
+          <div class="gs-block gs-chart">
             <div class="gs-chance">${chanceHtml(g, data)}</div>
-            <div class="gs-plot" style="${css}" role="slider" tabindex="0" aria-label="Chance to win over the game" aria-valuemin="0" aria-valuemax="${pts.length - 1}" aria-valuenow="${pts.length - 1}">
+            ${data.scoring.some((p) => p.point !== null) ? TAGS_BTN : ''}
+            <div class="gs-plot gs-colors" style="${colorCss(data)}" role="slider" tabindex="0" aria-label="Chance to win over the game" aria-valuemin="0" aria-valuemax="${pts.length - 1}" aria-valuenow="${pts.length - 1}">
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <line x1="0" x2="100" y1="50" y2="50"/>
-                ${runs.map((run) => `<polygon class="${run.side}" points="${run.from},50 ${run.points} ${run.to},50"/><polyline class="${run.side}" points="${run.points}"/>`).join('')}
+                <line x1="0" x2="100" y1="${mid}" y2="${mid}"/>
+                ${runs.map((run) => `<polygon class="${run.side}" points="${run.from},${mid} ${run.points} ${run.to},${mid}"/><polyline class="${run.side}" points="${run.points}"/>`).join('')}
               </svg>
-              ${data.winProb.scores.map(([x, p]) => `<i style="left:${x * 100}%;top:${100 - p}%"></i>`).join('')}
+              ${data.scoring.map((p, n) => {
+                if (p.point === null) return '';
+                const [x, y] = [pts[p.point][0] * 100, yOf(pts[p.point][1])];
+                return `<span class="gs-mark ${p.side || ''}${p.turnover ? ' turnover' : ''}" data-n="${n}" data-x="${x}" data-y="${y}" style="left:${x}%;top:${y}%"><span class="gs-stem"></span><i class="gs-dot"></i>${tagHtml(p, ' aria-hidden="true"')}</span>`;
+              }).join('')}
               <span class="gs-cursor"><i></i></span>
             </div>
-            <div class="gs-hint">Slide to look back</div>
           </div>`;
       }
       if (g.league === 'NCAAB') {
@@ -1760,10 +1899,12 @@
           + (lead ? row(`${teams.away} largest lead`, lead.away) + row(`${teams.home} largest lead`, lead.home) : '');
         return chart + (facts ? `<div class="gs-block">${facts}</div>` : '');
       }
-      const plays = data.scoring.slice().reverse().map((p) => `
-        <li><span class="gs-when">${playTime(g, p.period, p.clock)}</span><span>${p.side ? `<b>${teams[p.side]}</b> ` : ''}${escapeHtml(p.text)}</span><span class="gs-score">${Number(p.away)}-${Number(p.home)}</span></li>`).join('');
+      const row = (p, n, inner) => (data.winProb && p.point !== null
+        ? `<li><button type="button" class="gs-play" data-play="${n}" aria-pressed="false">${inner}</button></li>`
+        : `<li><div class="gs-play">${inner}</div></li>`);
+      const plays = data.scoring.map((p, n) => row(p, n, `<span class="gs-when">${playTime(g, p.period, p.clock)}</span>${tagHtml(p)}<span>${p.side ? `<b>${teams[p.side]}</b> ` : ''}${escapeHtml(p.text)}</span><span class="gs-result">${p.turnover ? '' : `<span class="gs-score">${Number(p.away)}-${Number(p.home)}</span>`}${p.swing === null ? '' : `<span class="gs-swing">${p.swing > 0 ? '+' : p.swing < 0 ? '−' : ''}${Math.abs(p.swing)}%</span>`}</span>`)).reverse().join('');
       return chart + (plays
-        ? `<div class="gs-block"><div class="gs-label">Scoring plays, newest first</div><ol class="gs-plays">${plays}</ol></div>`
+        ? `<div class="gs-block gs-colors" style="${colorCss(data)}"><ol class="gs-plays" aria-label="Scores and turnovers">${plays}</ol></div>`
         : '<div class="gs-block gs-none">No scoring yet</div>');
     }
 
