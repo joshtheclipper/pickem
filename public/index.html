@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-24">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-26">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -118,6 +118,7 @@
 
   <script src="/js/api.js?v=2026-12-23"></script>
   <script src="/js/open-at.js?v=2026-12-24"></script>
+  <script src="/js/team-colors.js?v=2026-12-26"></script>
   <script src="/js/whats-new.js?v=2026-12-23f"></script>
   <script src="/js/report-view.js?v=2026-12-23"></script>
   <script>
@@ -172,6 +173,12 @@
     const openMatchups = new Set();
     const matchupCache = new Map(); // game id -> { at, data }
     const MATCHUP_CACHE_MS = 10 * 60 * 1000;
+    // Once a game starts the same panel shows its stats instead.
+    const statsUi = new Map(); // openMatchups key -> { tab, scroll }
+    const statsCache = new Map(); // game id -> { at, data }
+    const STATS_CACHE_MS = 20 * 1000; // less than the 30s poll, so each poll gets fresh ones
+    let scrubbing = false; // a finger is on a chance-to-win chart: hold redraws
+    let scrubMissed = false; // one was held back; catch up when it lifts
 
     const gamesList = document.getElementById('gamesList');
     const propsList = document.getElementById('propsList');
@@ -554,7 +561,7 @@
 
       area.addEventListener('pointerdown', (e) => {
         if (busy || e.pointerType === 'mouse' || !e.isPrimary) return;
-        if (e.target.closest('.pr-emojis')) return; // scrolls sideways itself
+        if (e.target.closest('.pr-emojis, .gs-plot')) return; // use sideways drags themselves
         if (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE) return;
         g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, dx: 0, mode: null };
       });
@@ -658,6 +665,7 @@
       if (!silent) {
         userScrolled = false;
         stopGlide();
+        scrubbing = false;
         gamesList.innerHTML = '<div class="empty">Loading…</div>';
         propsList.innerHTML = '';
         picksMsg.innerHTML = '';
@@ -673,6 +681,7 @@
           api.get(`/api/props?${qs}`).catch(() => null),
         ]);
         if (seq !== loadSeq) return false; // a newer load (week/league switch) took over
+        if (silent && scrubbing) { scrubMissed = true; return false; } // don't redraw under a finger
         const props = propsRes ? propsRes.props : silent ? currentProps : [];
         currentGames = games;
         currentProps = props;
@@ -680,6 +689,7 @@
         renderPropsList(props);
         renderGamesList(games, props.filter((p) => p.kind === 'spread' && p.game));
         if (silent) cardCache.forEach(({ el }) => { if (el.isConnected && el._refreshPicks) el._refreshPicks(); });
+        if (silent) gamesList.querySelectorAll('.game').forEach((el) => { if (el._refreshStats) el._refreshStats(); });
         updatePropJump();
         return true;
       } catch (err) {
@@ -848,6 +858,8 @@
       x: svgIcon(12, 3.4, '<path d="M6 6l12 12M18 6L6 18"/>'),
       people: svgIcon(19, 2, '<path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1"/><circle cx="9.5" cy="7.5" r="3.5"/><path d="M21 19v-1a4 4 0 0 0-3-3.9M15.5 4.2a3.5 3.5 0 0 1 0 6.6"/>'),
       swords: svgIcon(21, 2, '<path d="M4 3l13 13M20 3L7 16M14.5 18.5l5-5M9.5 18.5l-5-5M17 16l4 4M7 16l-4 4"/>'),
+      // Magnifier over bars: in-game stats, once a game has started.
+      stats: svgIcon(21, 2, '<circle cx="10.5" cy="10.5" r="8"/><path d="M16.5 16.5L22 22"/><path d="M7.5 13.5v-2M10.5 13.5V7M13.5 13.5v-4"/>'),
       react: svgIcon(20, 2, '<circle cx="12" cy="12" r="9"/><path d="M7.5 13h9a4.5 4.5 0 0 1-9 0z" fill="currentColor"/><path d="M9 8.8v.01M15 8.8v.01"/>'),
       // Full-colour football (public/icons/football.png): who has the ball.
       ball: '<img src="/icons/football.png" width="13" height="13" alt="">',
@@ -912,11 +924,12 @@
     // play is on), then the two panels those buttons open. `edited` puts a
     // red ! on the picks button: an admin changed this player's pick. Yes/no
     // props pass their `question` and leave out the matchup button.
+    // `started`: that button now opens the in-game stats, with its own icon.
     // `island` (a username): an island pick, that player the only one right.
     // `reacted` ({ emojis, count, on_mine }): reactions to anyone's pick here,
     // previewed in a pill under the teams that opens the picks panel. Green
     // when some are on this player's own pick.
-    function pickCardHtml(metaLeft, rows, { situation = '', edited = false, island = null, reacted = null, question = '', matchup = true } = {}) {
+    function pickCardHtml(metaLeft, rows, { situation = '', edited = false, island = null, reacted = null, question = '', matchup = true, started = false } = {}) {
       const picksLabel = (edited ? 'Everyone’s picks. The commissioner changed your pick.' : 'Everyone’s picks')
         + (island ? `${edited ? '' : '.'} Island pick: only ${island} got it right.` : '');
       return `
@@ -924,7 +937,7 @@
           <span class="meta-left">${metaLeft}</span>
           <span class="card-icons">
             <button type="button" class="icon-btn reveal-btn${island ? ' has-island' : ''}" aria-expanded="false" aria-label="${escapeHtml(picksLabel)}" title="${escapeHtml(picksLabel)}">${ICON.people}${edited ? '<span class="admin-alert" aria-hidden="true">!</span>' : ''}${island ? '<span class="island-badge" aria-hidden="true">🏝️</span>' : ''}</button>
-            ${matchup ? `<button type="button" class="icon-btn matchup-btn" aria-expanded="false" aria-label="Matchup" title="Matchup">${ICON.swords}</button>` : ''}
+            ${matchup ? `<button type="button" class="icon-btn matchup-btn" aria-expanded="false" aria-label="${started ? 'Game stats' : 'Matchup'}" title="${started ? 'Game stats' : 'Matchup'}">${started ? ICON.stats : ICON.swords}</button>` : ''}
           </span>
         </div>
         ${question ? `<div class="card-question">${escapeHtml(question)}</div>` : ''}
@@ -1298,7 +1311,7 @@
         metaLeftHtml(g, '<span class="kind-straight">Straight</span>', pointsChipHtml(g.points)),
         bugRowHtml(teamFields(g, 'away'), g.my_pick === 'away', state, opts)
           + bugRowHtml(teamFields(g, 'home'), g.my_pick === 'home', state, opts),
-        { situation: situationHtml(g), edited: !!g.my_pick_admin_overridden, island: g.island_username, reacted: g.reactions }
+        { situation: situationHtml(g), edited: !!g.my_pick_admin_overridden, island: g.island_username, reacted: g.reactions, started: g.status !== 'scheduled' }
       );
 
       attachPicksReveal(div, `g:${g.id}`, g, `/api/games/${g.id}/picks`, 'No one has picked this game yet.',
@@ -1328,7 +1341,7 @@
         metaLeftHtml(g, kind, pointsChipHtml(p.points)),
         bugRowHtml(teamFields(g, 'away', sideLine(p, 'away')), p.my_answer === 'away', state, opts)
           + bugRowHtml(teamFields(g, 'home', sideLine(p, 'home')), p.my_answer === 'home', state, opts),
-        { situation: situationHtml(g), edited: !!p.my_answer_admin_overridden, island: p.island_username, reacted: p.reactions }
+        { situation: situationHtml(g), edited: !!p.my_answer_admin_overridden, island: p.island_username, reacted: p.reactions, started: g.status !== 'scheduled' }
       );
 
       attachPicksReveal(div, `p:${p.id}`, p, `/api/props/${p.id}/picks`, 'No one has picked this spread yet.',
@@ -1378,9 +1391,17 @@
     // Wires up the matchup button and panel inside a card.
     // `key` names the card in openMatchups (a game id, or "spread:<prop id>"
     // for a spread pick) so an open panel survives the 30s rebuild.
+    // Once the game has started the panel holds the in-game stats in tabs,
+    // with the matchup as the last one.
     function attachMatchup(card, g, key) {
       const matchupBtn = card.querySelector('.matchup-btn');
       const matchupPanel = card.querySelector('.matchup-panel');
+      const started = g.status !== 'scheduled';
+      if (!statsUi.has(key)) statsUi.set(key, { tab: 'stats', scroll: 0 });
+      const ui = statsUi.get(key); // the tab on show and how far its list is scrolled
+      let shown = null; // the HTML on screen, so an unchanged refresh leaves it alone
+      let shownStats = null; // the stats that HTML was drawn from
+
       // fromTap: slide open and scroll into view; otherwise (put back after
       // a refresh) appear as it was.
       const setMatchupOpen = (open, fromTap = false) => {
@@ -1388,35 +1409,371 @@
         matchupBtn.setAttribute('aria-expanded', String(open));
         if (open) openMatchups.add(key); else openMatchups.delete(key);
       };
+      const show = (body, tab, opts) => {
+        if (started && tab !== ui.tab) return; // they've moved to another tab since
+        const html = started ? `${statsTabsHtml(g, ui.tab)}<div role="tabpanel">${body}</div>` : body;
+        if (html === shown) return;
+        if (scrubbing && matchupPanel.querySelector('.gs-plot.scrub')) { scrubMissed = true; return; }
+        shown = html;
+        shownStats = (statsCache.get(g.id) || {}).data;
+        const focused = matchupPanel.contains(document.activeElement) && document.activeElement.dataset.tab;
+        fillPanel(matchupPanel, html, opts);
+        wireScrollFade(matchupPanel);
+        if (!started) return;
+        if (focused) matchupPanel.querySelector(`[data-tab="${ui.tab}"]`).focus({ preventScroll: true });
+        const list = matchupPanel.querySelector('.mu-scroll');
+        if (list) {
+          // Next frame: a card being redrawn isn't on the page yet.
+          const y = ui.scroll;
+          requestAnimationFrame(() => { list.scrollTop = y; });
+          list.addEventListener('scroll', () => { if (list.isConnected) ui.scroll = list.scrollTop; }, { passive: true });
+        }
+      };
+      const loading = '<div class="empty" style="padding:10px">Loading…</div>';
+      const errorHtml = (err) => `<div class="error-msg">${escapeHtml(err.message)}</div>`;
+
       const fillMatchup = async (fromTap = false) => {
         const opts = { reveal: fromTap };
-        const show = (html, o) => { fillPanel(matchupPanel, html, o); wireScrollFade(matchupPanel); };
         const hit = matchupCache.get(g.id);
         if (hit && Date.now() - hit.at < MATCHUP_CACHE_MS) {
-          show(matchupHtml(g, hit.data), opts);
+          show(matchupHtml(g, hit.data), 'matchup', opts);
           return;
         }
-        if (hit) show(matchupHtml(g, hit.data)); // show the stale copy meanwhile
-        else fillPanel(matchupPanel, '<div class="empty" style="padding:10px">Loading…</div>');
+        show(hit ? matchupHtml(g, hit.data) : loading, 'matchup'); // a stale copy meanwhile
         try {
           const data = await api.get(`/api/games/${g.id}/matchup`);
           matchupCache.set(g.id, { at: Date.now(), data });
-          show(matchupHtml(g, data), opts);
+          show(matchupHtml(g, data), 'matchup', opts);
         } catch (err) {
           // A stale copy beats an error; only show the error with nothing to fall back on.
-          if (!hit) fillPanel(matchupPanel, `<div class="error-msg">${escapeHtml(err.message)}</div>`, opts);
+          if (!hit) show(errorHtml(err), 'matchup', opts);
         }
       };
+      const fillStats = async (fromTap = false) => {
+        const opts = { reveal: fromTap };
+        const draw = () => {
+          // The tab they were on may have nothing to show in this game.
+          if (!statsTabs(g).some(([id]) => id === ui.tab)) ui.tab = 'stats';
+          show(statsBodyHtml(g, ui.tab), ui.tab, opts);
+        };
+        const hit = statsCache.get(g.id);
+        if (hit) draw(); else show(loading, ui.tab);
+        if (hit && (hit.data.state === 'post' || Date.now() - hit.at < STATS_CACHE_MS)) return;
+        try {
+          await loadStats(g.id);
+          if (ui.tab !== 'matchup') draw();
+        } catch (err) {
+          if (!hit) show(errorHtml(err), ui.tab, opts);
+        }
+      };
+      const fill = (fromTap) => (started && ui.tab !== 'matchup' ? fillStats(fromTap) : fillMatchup(fromTap));
+
       matchupBtn.addEventListener('click', () => {
         const open = !drawerOpen(matchupPanel);
         setMatchupOpen(open, true);
-        if (open) fillMatchup(true);
+        if (open) fill(true);
       });
       onDrawerClose(matchupPanel, () => { setMatchupOpen(false, true); scrollBack(card, matchupPanel); });
+      if (started) {
+        const pickTab = (tab) => {
+          if (tab === ui.tab) return;
+          Object.assign(ui, { tab, scroll: 0 });
+          fill(true);
+        };
+        matchupPanel.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-tab]');
+          if (b) pickTab(b.dataset.tab);
+        });
+        matchupPanel.addEventListener('keydown', (e) => {
+          const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+          if (!step || !e.target.closest('[data-tab]')) return;
+          e.preventDefault();
+          const ids = statsTabs(g).map(([id]) => id);
+          pickTab(ids[(ids.indexOf(ui.tab) + step + ids.length) % ids.length]);
+        });
+        attachScrub(matchupPanel, g, () => shownStats);
+        // Called after each 30s poll: a card whose own data hasn't changed
+        // isn't redrawn, but the stats inside it may have moved on.
+        card._refreshStats = () => { if (drawerOpen(matchupPanel) && ui.tab !== 'matchup') fillStats(); };
+      }
       if (openMatchups.has(key)) {
         setMatchupOpen(true);
-        fillMatchup();
+        fill();
       }
+    }
+
+    // --- In-game stats (GET /api/games/:id/stats) ---
+    const statsLoading = new Map(); // game id -> request on its way, shared by its straight and spread cards
+    function loadStats(id) {
+      if (!statsLoading.has(id)) {
+        statsLoading.set(id, api.get(`/api/games/${id}/stats`)
+          .then((data) => { statsCache.set(id, { at: Date.now(), data }); })
+          .finally(() => statsLoading.delete(id)));
+      }
+      return statsLoading.get(id);
+    }
+
+    // The tabs with something to show: [id, label]. Stats and Matchup always.
+    function statsTabs(g) {
+      const { data } = statsCache.get(g.id) || {};
+      const has = data && data.available;
+      return [
+        ['stats', 'Stats'],
+        has && (data.winProb || data.scoring.length || data.leadChanges !== null) && ['flow', g.league === 'NCAAB' ? 'Flow' : 'Scoring'],
+        has && data.leaders.length && ['players', 'Players'],
+        ['matchup', 'Matchup'],
+      ].filter(Boolean);
+    }
+    function statsTabsHtml(g, current) {
+      return `<div class="gs-tabs" role="tablist" aria-label="Game stats">${statsTabs(g).map(([id, label]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === current}" tabindex="${id === current ? 0 : -1}">${label}</button>`).join('')}</div>`;
+    }
+
+    function statsBodyHtml(g, tab) {
+      const { data } = statsCache.get(g.id);
+      if (!data.available) {
+        return `<div class="empty" style="padding:14px 12px">${g.status === 'final' ? 'ESPN has no stats for this game.' : 'Stats show up a few minutes after kickoff.'}</div>`;
+      }
+      const teams = statsTeams(g);
+      if (tab === 'flow') return flowHtml(g, data, teams);
+      if (tab === 'players') return playersHtml(data, teams);
+      return lineScoreHtml(g, data, teams) + teamStatsHtml(data, teams);
+    }
+
+    // Quarters (or halves), then overtimes: "1 2 3 4 OT 2OT".
+    function periodName(league, n) {
+      const regular = league === 'NCAAB' ? 2 : 4;
+      if (n <= regular) return league === 'NCAAB' ? ['1st', '2nd'][n - 1] : String(n);
+      return n === regular + 1 ? 'OT' : `${n - regular}OT`;
+    }
+
+    function lineScoreHtml(g, data, teams) {
+      const { periods, score } = data;
+      const played = Math.max(periods.away.length, periods.home.length);
+      if (!played) return '';
+      const count = Math.max(played, g.league === 'NCAAB' ? 2 : 4);
+      const cols = Array.from({ length: count }, (_, i) => i);
+      const row = (side) => {
+        const ahead = score[side] > score[side === 'home' ? 'away' : 'home'];
+        return `<tr><th scope="row">${teams[side]}</th>${cols.map((i) => `<td>${periods[side][i] ?? '–'}</td>`).join('')}<td class="gs-total${ahead ? ' lead' : ''}">${score[side] ?? ''}</td></tr>`;
+      };
+      return `<div class="gs-block gs-line"><table>
+        <thead><tr><td></td>${cols.map((i) => `<th scope="col">${periodName(g.league, i + 1)}</th>`).join('')}<th scope="col">T</th></tr></thead>
+        <tbody>${row('away')}${row('home')}</tbody></table></div>`;
+    }
+
+    // Each stat as a bar split between the teams, the better side lit up.
+    function teamStatsHtml(data, teams) {
+      if (!data.stats.length) return '<div class="empty" style="padding:14px 12px">No team stats yet.</div>';
+      const rows = data.stats.map((s) => {
+        const a = Math.max(0, s.awayN);
+        const h = Math.max(0, s.homeN);
+        const share = a + h ? (a / (a + h)) * 100 : 50;
+        const better = s.awayN === s.homeN ? null : (s.awayN > s.homeN) !== s.lowerWins ? 'away' : 'home';
+        const cls = (side) => (better === side ? ' class="lead"' : '');
+        return `
+          <div class="gs-stat">
+            <div class="gs-vals"><b${cls('away')}>${escapeHtml(s.away)}</b><span>${s.label}</span><b${cls('home')}>${escapeHtml(s.home)}</b></div>
+            <div class="gs-bar" aria-hidden="true"><i${cls('away')} style="flex-grow:${share}"></i><i${cls('home')} style="flex-grow:${100 - share}"></i></div>
+          </div>`;
+      }).join('');
+      return `<div class="gs-block"><div class="gs-sides"><span>${teams.away}</span><span>${teams.home}</span></div>${rows}</div>`;
+    }
+
+    // How the panel names the teams: { away, home }, each its logo (or its
+    // abbreviation, for a team without one).
+    function statsTeams(g) {
+      const one = (side) => {
+        const abbr = escapeHtml(g[`${side}_team_abbr`] || g[`${side}_team`]);
+        const logo = g[`${side}_team_logo`];
+        return logo ? `<img class="gs-logo" width="22" height="22" src="${escapeHtml(logo)}" alt="${abbr}" title="${abbr}">` : abbr;
+      };
+      return { away: one('away'), home: one('home') };
+    }
+    // "Q4 1:16", "OT 3:20"; basketball "2nd 4:05".
+    function playTime(g, period, clock) {
+      const name = !period ? '' : g.league !== 'NCAAB' && period <= 4 ? `Q${period}` : periodName(g.league, period);
+      return `${name} ${escapeHtml(clock)}`.trim();
+    }
+
+    // The line over the chart. At rest: the chance to win now, or who won.
+    // With a finger on the chart (`i`, a point): the chance to win then, and
+    // the clock and score.
+    function chanceHtml(g, data, i = null) {
+      const teams = statsTeams(g);
+      const pts = data.winProb.points;
+      const [, home, period, clock, away, homeScore] = pts[i ?? pts.length - 1];
+      const { score } = data;
+      if (i === null && data.state === 'post') {
+        const won = score.home === score.away ? 'Tie game' : `${teams[score.home > score.away ? 'home' : 'away']} won`;
+        return `<b>${won}</b>`;
+      }
+      const pct = Math.round(Math.max(home, 100 - home));
+      const sure = pct === 100 && !(data.state === 'post' && i === pts.length - 1); // not over yet
+      const then = `<span>${playTime(g, period, clock)}</span>${away !== null && homeScore !== null ? `<span>${teams.away} ${Number(away)}</span><span>${teams.home} ${Number(homeScore)}</span>` : ''}`;
+      return `<b>${teams[home >= 50 ? 'home' : 'away']} ${sure ? '&gt;99' : pct}%</b><span>to win</span>${i === null ? '' : `<span class="gs-then">${then}</span>`}`;
+    }
+
+    // Slide a finger along the chance-to-win chart (or hover, or use the
+    // arrow keys) to look back through the game. Up and down still scrolls
+    // the page, and lifting the finger goes back to now.
+    const SCRUB_HOLD_MS = 120; // a resting finger starts it too
+    function attachScrub(panel, g, getStats) {
+      let touch = null; // { id, x, y, timer } while a finger is down
+      let at = null; // the point on show
+      const show = (plot, i) => {
+        const data = getStats();
+        const pts = data.winProb.points;
+        at = Math.max(0, Math.min(pts.length - 1, i));
+        plot.classList.add('scrub');
+        const cursor = plot.querySelector('.gs-cursor');
+        cursor.style.left = `${pts[at][0] * 100}%`;
+        cursor.firstElementChild.style.top = `${100 - pts[at][1]}%`;
+        cursor.classList.toggle('away', pts[at][1] < 50);
+        const text = panel.querySelector('.gs-chance');
+        text.innerHTML = chanceHtml(g, data, at);
+        plot.setAttribute('aria-valuenow', at);
+        const spoken = text.cloneNode(true);
+        spoken.querySelectorAll('img').forEach((img) => img.replaceWith(img.alt));
+        spoken.querySelectorAll('span').forEach((el) => el.prepend(' '));
+        plot.setAttribute('aria-valuetext', spoken.textContent.replace(/\s+/g, ' ').trim());
+      };
+      const showAt = (plot, clientX) => {
+        const r = plot.getBoundingClientRect();
+        const x = (clientX - r.left) / r.width;
+        const pts = getStats().winProb.points;
+        let best = 0;
+        pts.forEach((p, i) => { if (Math.abs(p[0] - x) < Math.abs(pts[best][0] - x)) best = i; });
+        show(plot, best);
+      };
+      const stop = () => {
+        if (touch) clearTimeout(touch.timer);
+        touch = null;
+        scrubbing = false;
+        const plot = panel.querySelector('.gs-plot.scrub');
+        if (plot) {
+          at = null;
+          plot.classList.remove('scrub');
+          panel.querySelector('.gs-chance').innerHTML = chanceHtml(g, getStats());
+        }
+        if (scrubMissed) { scrubMissed = false; loadGames(true); }
+      };
+      const start = (plot) => {
+        clearTimeout(touch.timer);
+        scrubbing = true;
+        plot.setPointerCapture(touch.id);
+        showAt(plot, touch.x);
+      };
+
+      panel.addEventListener('pointerdown', (e) => {
+        const plot = e.target.closest('.gs-plot');
+        if (!plot || e.pointerType === 'mouse' || !e.isPrimary) return;
+        touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        touch.timer = setTimeout(() => { if (touch && plot.isConnected) start(plot); }, SCRUB_HOLD_MS);
+      });
+      panel.addEventListener('pointermove', (e) => {
+        const plot = e.target.closest('.gs-plot');
+        if (!plot) return;
+        if (e.pointerType === 'mouse') { showAt(plot, e.clientX); return; }
+        if (!touch || e.pointerId !== touch.id) return;
+        const across = Math.abs(e.clientX - touch.x) > Math.max(4, Math.abs(e.clientY - touch.y));
+        if (!scrubbing) {
+          if (!across) return; // maybe a scroll: the browser cancels the touch if so
+          touch.x = e.clientX;
+          start(plot);
+        } else showAt(plot, e.clientX);
+      });
+      for (const type of ['pointerup', 'pointercancel']) {
+        panel.addEventListener(type, (e) => { if (touch && e.pointerId === touch.id) stop(); });
+      }
+      panel.addEventListener('pointerout', (e) => {
+        const plot = e.target.closest('.gs-plot');
+        if (plot && e.pointerType === 'mouse' && !plot.contains(e.relatedTarget)) stop();
+      });
+      panel.addEventListener('keydown', (e) => {
+        const plot = e.target.closest('.gs-plot');
+        const last = plot && getStats().winProb.points.length - 1;
+        const now = at ?? last;
+        const to = plot && { ArrowLeft: now - 1, ArrowRight: now + 1, Home: 0, End: last }[e.key];
+        if (to === undefined || to === null) return;
+        e.preventDefault();
+        show(plot, to);
+      });
+      panel.addEventListener('focusout', (e) => { if (e.target.closest('.gs-plot')) stop(); });
+    }
+
+    // The chart line cut where it crosses the middle, so each stretch can be
+    // in the color of the team more likely to win: [{ side, points, from, to }].
+    function chartRuns(pts) {
+      const runs = [];
+      let run = null;
+      const add = (x, y) => { run.xy.push([x, y]); };
+      pts.forEach(([px, p], i) => {
+        const x = px * 100;
+        const y = 100 - p;
+        const side = p > 50 ? 'home' : p < 50 ? 'away' : run ? run.side : 'home';
+        if (!run) run = { side, xy: [] };
+        else if (side !== run.side) {
+          const [x0, y0] = [pts[i - 1][0] * 100, 100 - pts[i - 1][1]];
+          const cross = x0 + ((50 - y0) / (y - y0)) * (x - x0);
+          add(cross, 50);
+          runs.push(run);
+          run = { side, xy: [[cross, 50]] };
+        }
+        add(x, y);
+      });
+      runs.push(run);
+      const n = (v) => Math.round(v * 100) / 100;
+      return runs.map(({ side, xy }) => ({
+        side, from: n(xy[0][0]), to: n(xy[xy.length - 1][0]), points: xy.map(([x, y]) => `${n(x)},${n(y)}`).join(' '),
+      }));
+    }
+
+    // The chance to win over the game so far (home above the middle line,
+    // away below; a dot at each score), then the scoring plays.
+    function flowHtml(g, data, teams) {
+      let chart = '';
+      if (data.winProb) {
+        const pts = data.winProb.points;
+        const runs = chartRuns(pts);
+        const css = ['dark', 'light'].map((theme) => {
+          const c = teamColors.chartColors(data.colors.away, data.colors.home, theme);
+          return `--away-${theme}:${c.away};--home-${theme}:${c.home}`;
+        }).join(';');
+        chart = `
+          <div class="gs-block">
+            <div class="gs-chance">${chanceHtml(g, data)}</div>
+            <div class="gs-plot" style="${css}" role="slider" tabindex="0" aria-label="Chance to win over the game" aria-valuemin="0" aria-valuemax="${pts.length - 1}" aria-valuenow="${pts.length - 1}">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <line x1="0" x2="100" y1="50" y2="50"/>
+                ${runs.map((run) => `<polygon class="${run.side}" points="${run.from},50 ${run.points} ${run.to},50"/><polyline class="${run.side}" points="${run.points}"/>`).join('')}
+              </svg>
+              ${data.winProb.scores.map(([x, p]) => `<i style="left:${x * 100}%;top:${100 - p}%"></i>`).join('')}
+              <span class="gs-cursor"><i></i></span>
+            </div>
+            <div class="gs-hint"><span>${teams.away} ahead below the line</span><span>Slide to look back</span></div>
+          </div>`;
+      }
+      if (g.league === 'NCAAB') {
+        const lead = data.stats.find((s) => s.label === 'Largest lead');
+        const row = (label, value) => `<div class="gs-fact"><span>${label}</span><b>${escapeHtml(String(value))}</b></div>`;
+        const facts = (data.leadChanges !== null ? row('Lead changes', data.leadChanges) : '')
+          + (lead ? row(`${teams.away} largest lead`, lead.away) + row(`${teams.home} largest lead`, lead.home) : '');
+        return chart + (facts ? `<div class="gs-block">${facts}</div>` : '');
+      }
+      const plays = data.scoring.slice().reverse().map((p) => `
+        <li><span class="gs-when">${playTime(g, p.period, p.clock)}</span><span>${p.side ? `<b>${teams[p.side]}</b> ` : ''}${escapeHtml(p.text)}</span><span class="gs-score">${Number(p.away)}-${Number(p.home)}</span></li>`).join('');
+      return chart + (plays
+        ? `<div class="gs-block"><div class="gs-label">Scoring plays, newest first</div><ol class="gs-plays">${plays}</ol></div>`
+        : '<div class="gs-block gs-none">No scoring yet</div>');
+    }
+
+    // Each team's leader in the main categories, facing each other.
+    function playersHtml(data, teams) {
+      const one = (p) => (p
+        ? `<div><b class="gs-num">${escapeHtml(p.value)}</b><b>${escapeHtml(p.name)}</b><span>${escapeHtml(p.detail)}</span></div>`
+        : '<div><b class="gs-num">–</b></div>');
+      return `<div class="gs-block gs-sides"><span>${teams.away}</span><span>${teams.home}</span></div>`
+        + data.leaders.map((l) => `<div class="gs-block"><div class="gs-label">${l.label}</div><div class="gs-pair">${one(l.away)}${one(l.home)}</div></div>`).join('');
     }
 
     // "BUF -7 · O/U 50.5" -> { away: '+7', home: '-7' }. ESPN only names the

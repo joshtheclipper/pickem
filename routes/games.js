@@ -3,7 +3,7 @@ const db = require('../db/db');
 const { requireAuth } = require('../middleware/auth');
 const push = require('../services/push');
 const pickReactions = require('../services/pickReactions');
-const { fetchCurrentWeek, fetchScoreboard, fetchTeamSchedule, fetchWeekNames, ncaabSeasonYearFor, alignToSavedSides } = require('../services/espn');
+const { fetchCurrentWeek, fetchScoreboard, fetchTeamSchedule, fetchGameStats, fetchWeekNames, ncaabSeasonYearFor, alignToSavedSides } = require('../services/espn');
 
 const router = express.Router();
 
@@ -307,6 +307,52 @@ function slateSummary(league, year, week, now) {
   }
   return out;
 }
+
+// In-game stats, cached per game. Fetched only while someone has a panel
+// open, and shared: everyone watching a game costs ESPN one request per
+// ~25s. A failed lookup keeps the last good copy.
+const gameStatsCache = new Map(); // game id -> { at, ttl, data, ok }
+const gameStatsInFlight = new Map(); // game id -> Promise<entry>
+const GAME_STATS_TTL_LIVE = 25 * 1000; // just under the page's 30s poll
+const GAME_STATS_TTL_FINAL = 6 * 60 * 60 * 1000;
+const GAME_STATS_TTL_ERR = 30 * 1000;
+const GAME_STATS_MAX = 100; // games kept; the oldest goes first
+
+function getGameStats(game) {
+  const hit = gameStatsCache.get(game.id);
+  if (hit && Date.now() - hit.at < hit.ttl) return Promise.resolve(hit);
+  if (gameStatsInFlight.has(game.id)) return gameStatsInFlight.get(game.id);
+  const p = (async () => {
+    let entry;
+    try {
+      const data = await fetchGameStats(game);
+      entry = { ok: true, data, ttl: data && data.state === 'post' ? GAME_STATS_TTL_FINAL : GAME_STATS_TTL_LIVE };
+    } catch (err) {
+      console.error(`game stats: ESPN lookup failed for game ${game.id}:`, err.message);
+      entry = { ok: !!(hit && hit.ok), data: hit ? hit.data : null, ttl: GAME_STATS_TTL_ERR };
+    }
+    entry.at = Date.now();
+    gameStatsCache.delete(game.id); // re-added at the end, so the Map stays oldest first
+    gameStatsCache.set(game.id, entry);
+    if (gameStatsCache.size > GAME_STATS_MAX) gameStatsCache.delete(gameStatsCache.keys().next().value);
+    return entry;
+  })().finally(() => gameStatsInFlight.delete(game.id));
+  gameStatsInFlight.set(game.id, p);
+  return p;
+}
+
+// GET /api/games/:id/stats - team stats, scoring, chance to win and top
+// players once a game has started. Nothing here depends on anyone's picks,
+// so there's no pick-to-see check.
+router.get('/:id/stats', requireAuth, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const game = db.prepare('SELECT * FROM games WHERE id = ?').get(req.params.id);
+  if (!game) return res.status(404).json({ error: 'Game not found' });
+  if (game.status === 'scheduled') return res.json({ available: false });
+  const { ok, data } = await getGameStats(game);
+  if (!ok) return res.status(502).json({ error: 'Couldn\u2019t load the game stats from ESPN. Try again in a minute.' });
+  res.json(data ? { available: true, ...data } : { available: false });
+});
 
 // GET /api/games/current-week?year=2026
 // Best guess at the "active" week for each league. The primary source is

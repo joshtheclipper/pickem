@@ -62,8 +62,8 @@ function ncaabWeekFor(seasonYear, nowMs = Date.now()) {
   return days >= 0 && week <= NCAAB_MAX_WEEK ? week : null;
 }
 
-async function fetchJson(url, what) {
-  const res = await fetch(url);
+async function fetchJson(url, what, opts) {
+  const res = await fetch(url, opts);
   if (!res.ok) throw new Error(`ESPN API error (${res.status}) for ${what}`);
   return res.json();
 }
@@ -709,7 +709,220 @@ function alignToSavedSides(ev, saved) {
   return out;
 }
 
+// --- In-game stats ---
+// [label, stat name(s) in ESPN's feed (first one present wins), how to read it]
+//   num: a plain number   made: "6-11" -> 6/11, compared by percentage
+//   clock: "23:41"        low: fewer is better
+const FOOTBALL_STATS = [
+  ['Total yards', ['totalYards'], 'num'],
+  ['Passing', ['netPassingYards'], 'num'],
+  ['Rushing', ['rushingYards'], 'num'],
+  ['First downs', ['firstDowns'], 'num'],
+  ['3rd down', ['thirdDownEff'], 'made'],
+  ['Red zone', ['redZoneAttempts'], 'made'], // NFL only
+  ['Turnovers', ['turnovers'], 'low'],
+  ['Possession', ['possessionTime'], 'clock'],
+];
+const BASKETBALL_STATS = [
+  ['Field goals', ['fieldGoalsMade-fieldGoalsAttempted'], 'made'],
+  ['3-pointers', ['threePointFieldGoalsMade-threePointFieldGoalsAttempted'], 'made'],
+  ['Free throws', ['freeThrowsMade-freeThrowsAttempted'], 'made'],
+  ['Rebounds', ['totalRebounds'], 'num'],
+  ['Assists', ['assists'], 'num'],
+  ['Turnovers', ['totalTurnovers', 'turnovers'], 'low'],
+  ['Points in paint', ['pointsInPaint'], 'num'],
+  ['Largest lead', ['largestLead'], 'num'],
+];
+const FOOTBALL_LEADERS = [['Passing yards', 'passingYards'], ['Rushing yards', 'rushingYards'], ['Receiving yards', 'receivingYards']];
+const BASKETBALL_LEADERS = [['Points', 'points'], ['Rebounds', 'rebounds'], ['Assists', 'assists']];
+
+// A stat as { text, n }: what to show, and the number the two sides are
+// compared by. null when ESPN's value isn't in the expected form.
+function readStat(raw, kind) {
+  const text = raw == null ? '' : String(raw).trim();
+  if (kind === 'made' || kind === 'clock') {
+    const m = text.match(kind === 'made' ? /^(\d+)[-/](\d+)$/ : /^(\d+):(\d+)$/);
+    if (!m) return null;
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    return kind === 'made' ? { text: `${a}/${b}`, n: b ? (a / b) * 100 : 0 } : { text, n: a * 60 + b };
+  }
+  const n = Number(text);
+  return text && Number.isFinite(n) ? { text, n } : null;
+}
+
+const WIN_PROB_POINTS = 120;
+
+// ESPN's scoring text, cut down to fit one line on a phone:
+//   "Rome Odunze 1 Yd pass from Caleb Williams (Cairo Santos Kick)" -> "R. Odunze 1 yd catch"
+//   "Savion Williams 14 Yd pass from ... (Two-Point Pass Conversion Failed)" -> "S. Williams 14 yd catch, 2pt failed"
+// A made extra point goes without saying. Wording we don't know is kept.
+function shortPlayText(raw) {
+  let text = String(raw || '').replace(/\s+/g, ' ').trim();
+  let extra = '';
+  const pat = text.match(/PAT (?:Attempt )?(failed|blocked)/i);
+  if (pat) extra = `, kick ${pat[1].toLowerCase()}`;
+  else if (/two-point.*failed/i.test(text)) extra = ', 2pt failed';
+  else if (/for two-point conversion/i.test(text)) extra = ', 2pt good';
+  if (extra || /\bkick\s*\)$/i.test(text)) text = text.replace(/(\s*\([^()]*\))+$/, ''); // ESPN sometimes repeats it
+
+  const m = text.match(/^(.+?) (\d+) yds? (.+)$/i);
+  if (!m) return text + extra;
+  const how = /^pass from /i.test(m[3]) ? 'catch' : /^(rush|run)$/i.test(m[3]) ? 'run' : m[3].toLowerCase();
+  // "Rome Odunze" -> "R. Odunze"; "D.J. Reed" is already short.
+  const [first, ...rest] = m[1].split(' ');
+  const who = rest.length && !first.includes('.') ? `${first[0]}. ${rest.join(' ')}` : m[1];
+  return `${who} ${m[2]} yd ${how}${extra}`;
+}
+
+/**
+ * ESPN's game summary (~600 KB) boiled down to what the in-game panel shows,
+ * on the sides `game` was saved with. null before kickoff: until then the
+ * same fields hold season averages and season leaders. The feed is
+ * undocumented, so each section is simply empty/null when it's missing.
+ */
+function normalizeGameStats(data, game) {
+  const comp = data && data.header && data.header.competitions && data.header.competitions[0];
+  const state = comp && comp.status && comp.status.type && comp.status.type.state;
+  if (state !== 'in' && state !== 'post') return null;
+
+  const competitors = comp.competitors || [];
+  const espn = {
+    home: competitors.find((c) => c.homeAway === 'home') || {},
+    away: competitors.find((c) => c.homeAway === 'away') || {},
+  };
+  const abbr = (c) => c.team && c.team.abbreviation;
+  // Same rule as alignToSavedSides: ESPN may have swapped a neutral site's sides.
+  const flipped = game.home_team_abbr !== game.away_team_abbr
+    && abbr(espn.home) === game.away_team_abbr && abbr(espn.away) === game.home_team_abbr;
+  const ours = flipped ? { home: espn.away, away: espn.home } : espn;
+  const idOf = (c) => String((c.team && c.team.id) || c.id || '');
+  const sideOf = (team) => {
+    const id = team && String(team.id || '');
+    return !id ? null : id === idOf(ours.home) ? 'home' : id === idOf(ours.away) ? 'away' : null;
+  };
+  const bySide = (list) => {
+    const out = {};
+    for (const x of list || []) {
+      const side = sideOf(x.team);
+      if (side) out[side] = x;
+    }
+    return out;
+  };
+  const basketball = game.league === 'NCAAB';
+
+  const line = (c) => (c.linescores || []).map((l) => Number(l.displayValue ?? l.value) || 0);
+  const periods = { away: line(ours.away), home: line(ours.home) };
+  // ESPN's team colors, 'rrggbb'; anything else is dropped.
+  const hex = (v) => (/^[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : null);
+  const colorsOf = (c) => ({ color: hex(c.team && c.team.color), alt: hex(c.team && c.team.alternateColor) });
+  const total = (c) => (c.score == null || c.score === '' ? null : Number(c.score));
+
+  const box = bySide(data.boxscore && data.boxscore.teams);
+  const rawStat = (side, names) => {
+    const list = (box[side] && box[side].statistics) || [];
+    for (const name of names) {
+      const hit = list.find((s) => s.name === name);
+      if (hit) return hit.displayValue;
+    }
+    return null;
+  };
+  const stats = [];
+  for (const [label, names, kind] of basketball ? BASKETBALL_STATS : FOOTBALL_STATS) {
+    const a = readStat(rawStat('away', names), kind);
+    const h = readStat(rawStat('home', names), kind);
+    if (a && h) stats.push({ label, away: a.text, home: h.text, awayN: a.n, homeN: h.n, lowerWins: kind === 'low' });
+  }
+
+  const plays = basketball ? [] : data.scoringPlays || [];
+  const scoring = plays.map((p) => ({
+    period: (p.period && p.period.number) || null,
+    clock: (p.clock && p.clock.displayValue) || '',
+    side: sideOf(p.team),
+    text: shortPlayText(p.text),
+    away: flipped ? p.homeScore : p.awayScore,
+    home: flipped ? p.awayScore : p.homeScore,
+  }));
+
+  // Chance to win: [x, our home side's %, period, clock, away score, home
+  // score] with x running 0-1 over the plays so far. Thinned out, but the
+  // last point and every score are kept.
+  let winProb = null;
+  const wp = (data.winprobability || []).filter((w) => Number.isFinite(w.homeWinPercentage));
+  if (wp.length > 1) {
+    const last = wp.length - 1;
+    const drives = data.drives || {};
+    const allPlays = basketball ? data.plays || []
+      : [...(drives.previous || []), drives.current].flatMap((d) => (d && d.plays) || []);
+    const playAt = new Map(allPlays.map((p) => [String(p.id), p]));
+    // A play ESPN doesn't list keeps the one before's; the opening kickoff
+    // often isn't listed, so the start takes the first one that is.
+    const listed = wp.map((w) => playAt.get(String(w.playId)));
+    let moment = [null, '', null, null];
+    const moments = [listed.find(Boolean), ...listed.slice(1)].map((p) => {
+      if (p) {
+        moment = [
+          (p.period && p.period.number) || null,
+          (p.clock && p.clock.displayValue) || '',
+          (flipped ? p.homeScore : p.awayScore) ?? null,
+          (flipped ? p.awayScore : p.homeScore) ?? null,
+        ];
+      }
+      return moment;
+    });
+    const point = (i) => {
+      const w = wp[i];
+      const home = flipped ? 1 - w.homeWinPercentage - (w.tiePercentage || 0) : w.homeWinPercentage;
+      return [Math.round((i / last) * 1000) / 1000, Math.round(home * 1000) / 10];
+    };
+    const at = new Map(wp.map((w, i) => [String(w.playId), i]));
+    const scored = plays.map((p) => at.get(String(p.id))).filter((i) => i !== undefined);
+    const step = Math.max(1, Math.ceil(wp.length / WIN_PROB_POINTS));
+    const keep = new Set([last, ...scored]);
+    for (let i = 0; i < last; i += step) keep.add(i);
+    winProb = { points: [...keep].sort((x, y) => x - y).map((i) => [...point(i), ...moments[i]]), scores: scored.map(point) };
+  }
+
+  const leadersBySide = bySide(data.leaders);
+  const leaderOf = (side, name) => {
+    const cat = ((leadersBySide[side] && leadersBySide[side].leaders) || []).find((c) => c.name === name);
+    const top = cat && cat.leaders && cat.leaders[0];
+    if (!top || !top.athlete) return null;
+    const value = top.mainStat && top.mainStat.value != null ? top.mainStat.value : top.value;
+    return {
+      name: top.athlete.shortName || top.athlete.displayName || '',
+      value: value == null ? '' : String(value),
+      detail: top.summary || '',
+    };
+  };
+  const leaders = (basketball ? BASKETBALL_LEADERS : FOOTBALL_LEADERS)
+    .map(([label, name]) => ({ label, away: leaderOf('away', name), home: leaderOf('home', name) }))
+    .filter((l) => l.away || l.home);
+
+  const leadChanges = basketball ? readStat(rawStat('home', ['leadChanges']), 'num') : null;
+  return {
+    state,
+    periods,
+    score: { away: total(ours.away), home: total(ours.home) },
+    colors: { away: colorsOf(ours.away), home: colorsOf(ours.home) },
+    stats,
+    scoring,
+    leadChanges: leadChanges ? leadChanges.n : null,
+    winProb,
+    leaders,
+  };
+}
+
+// One game's in-game stats, live or final (null before kickoff).
+async function fetchGameStats(game) {
+  const url = `${ESPN_API_BASE}/apis/site/v2/sports/${LEAGUE_PATHS[game.league]}/summary?event=${encodeURIComponent(game.espn_event_id)}`;
+  const data = await fetchJson(url, `game stats ${game.espn_event_id}`, { signal: AbortSignal.timeout(10000) });
+  return normalizeGameStats(data, game);
+}
+
 module.exports = {
+  shortPlayText,
+  fetchGameStats,
+  normalizeGameStats,
   fetchTeams,
   alignToSavedSides,
   fetchScoreboard,
