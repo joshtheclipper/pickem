@@ -752,6 +752,13 @@ function readStat(raw, kind) {
 
 const WIN_PROB_POINTS = 120;
 
+// How far into the game a period and clock are, as a number to compare by
+// (the clock counts down): 'Q2 0:16' is after 'Q2 2:00'. null if unreadable.
+function gameTime(period, clock) {
+  const m = String(clock).match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/); // '3:27', or '41.2' in basketball
+  return period && m ? period * 10000 - (Number(m[1] || 0) * 60 + Number(m[2])) : null;
+}
+
 // ESPN's scoring text, cut down to fit one line on a phone:
 //   "Rome Odunze 1 Yd pass from Caleb Williams (Cairo Santos Kick)" -> "R. Odunze 1 yd catch"
 //   "Savion Williams 14 Yd pass from ... (Two-Point Pass Conversion Failed)" -> "S. Williams 14 yd catch, 2pt failed"
@@ -772,6 +779,41 @@ function shortPlayText(raw) {
   const [first, ...rest] = m[1].split(' ');
   const who = rest.length && !first.includes('.') ? `${first[0]}. ${rest.join(' ')}` : m[1];
   return `${who} ${m[2]} yd ${how}${extra}`;
+}
+
+// 'TD', 'FG' or 'SAF' for one of ESPN's scoring plays.
+function scoreTag(p) {
+  const name = (p.scoringType && p.scoringType.name) || p.text || '';
+  return /field.goal|\bfg\b/i.test(name) ? 'FG' : /safety/i.test(name) ? 'SAF' : 'TD';
+}
+
+// Game order for { time, total, made }. College clocks often stand still for
+// several plays; then the lower score came first, and the play that made a
+// score (`made`) before the others at that score. After that, as listed.
+function byGameTime(a, b) {
+  return a.time - b.time || a.total - b.total || b.made - a.made;
+}
+
+// An interception or lost fumble (who had the ball before and after, and a
+// line of text), or null for any other play. Goes by ESPN's play type: it's corrected after a replay review and is 'Penalty' on a no-play,
+// while the text still tells the whole story.
+function turnoverOf(p) {
+  const type = (p.type && p.type.text) || '';
+  const [start, end] = [p.start, p.end].map((s) => String((s && s.team && s.team.id) || ''));
+  const picked = /intercept/i.test(type);
+  const lost = /\(opponent\)|opp fumble/i.test(type) || (/fumble/i.test(type) && !/\(own\)/i.test(type) && start && end && start !== end);
+  // A muffed punt is a 'Punt Return' that leaves the kicking team with the ball.
+  const muffed = /punt/i.test(type) && /\bmuff/i.test(p.text || '') && start && start === end;
+  if (!picked && !lost && !muffed) return null;
+  // "INTERCEPTED by A.Reese at NYG 37", "recovered by NU  #47 M.Kilbane at UVA00",
+  // "RECOVERED by TEN-J.Franklin-Myers at IND 39" -> "A. Reese"
+  const text = String(p.text || '').split(/\(Original Play:/i)[0].split(/play was REVERSED\./).pop();
+  const by = [...text.matchAll(picked
+    ? /intercepted by (?:#\d+ )?([A-Z][\w.'’ -]*?)(?= at | \(| \[|,|$)/gi
+    : /recovered by (?:[A-Z]+-|[A-Z]+ +#\d+ )([A-Z][\w.'’ -]*?)(?= at | \(| \[|,|$)/gi)].pop();
+  const who = by ? `${by[1].trim().replace(/^([A-Z][a-z]?)\.(?=\S)/, '$1. ')} ` : '';
+  const what = picked ? 'interception' : 'fumble recovery';
+  return { startId: start, endId: end, picked, text: who ? who + what : what[0].toUpperCase() + what.slice(1) };
 }
 
 /**
@@ -833,32 +875,65 @@ function normalizeGameStats(data, game) {
     if (a && h) stats.push({ label, away: a.text, home: h.text, awayN: a.n, homeN: h.n, lowerWins: kind === 'low' });
   }
 
-  const plays = basketball ? [] : data.scoringPlays || [];
+  const drives = data.drives || {};
+  const allPlays = basketball ? data.plays || []
+    : [...(drives.previous || []), drives.current].flatMap((d) => (d && d.plays) || []);
+  const playAt = new Map(allPlays.map((p) => [String(p.id), p]));
+
+  // The plays that turn a football game, in game clock order: scores, and
+  // turnovers that weren't returned for one.
+  const scores = basketball ? [] : data.scoringPlays || [];
+  const scoreIds = new Set(scores.map((p) => String(p.id)));
+  const turnovers = new Map();
+  if (!basketball) {
+    for (const [id, p] of playAt) {
+      const turnover = !scoreIds.has(id) && turnoverOf(p);
+      if (turnover) turnovers.set(p, turnover);
+    }
+  }
+  const listOrder = new Map([...playAt.keys()].map((id, i) => [id, i]));
+  const totalOf = (p) => (Number(p.awayScore) || 0) + (Number(p.homeScore) || 0);
+  let lastTime = 0;
+  const plays = [...scores, ...turnovers.keys()]
+    .map((p) => {
+      lastTime = gameTime(p.period && p.period.number, p.clock && p.clock.displayValue) ?? lastTime;
+      return { p, time: lastTime, total: totalOf(p), made: scoreIds.has(String(p.id)), order: listOrder.get(String(p.id)) ?? 0 };
+    })
+    .sort((a, b) => byGameTime(a, b) || a.order - b.order)
+    .map((x) => x.p);
+  const otherSide = { home: 'away', away: 'home' };
+  // Who came up with the ball: on a pick, whoever didn't start with it. A
+  // fumble can be on a kick, where only the team that ends up with it is clear.
+  const takenBy = (t) => (t.picked ? otherSide[sideOf({ id: t.startId })] : sideOf({ id: t.endId })) || null;
   const scoring = plays.map((p) => ({
+    turnover: turnovers.has(p),
+    tag: turnovers.has(p) ? (turnovers.get(p).picked ? 'INT' : 'FUM') : scoreTag(p),
     period: (p.period && p.period.number) || null,
     clock: (p.clock && p.clock.displayValue) || '',
-    side: sideOf(p.team),
-    text: shortPlayText(p.text),
+    side: turnovers.has(p) ? takenBy(turnovers.get(p)) : sideOf(p.team),
+    text: turnovers.has(p) ? turnovers.get(p).text : shortPlayText(p.text),
     away: flipped ? p.homeScore : p.awayScore,
     home: flipped ? p.awayScore : p.homeScore,
+    point: null, // its place in winProb.points, set below
+    swing: null, // how many points it moved the chance to win toward `side`, set below
   }));
 
   // Chance to win: [x, our home side's %, period, clock, away score, home
   // score] with x running 0-1 over the plays so far. Thinned out, but the
-  // last point and every score are kept.
+  // last point and every play in `scoring` are kept. ESPN lists some plays out of order,
+  // more so during a game, so they're put in game clock order here. (Not by
+  // their `wallclock`: ESPN restamps plays it edits, sometimes hours later.)
   let winProb = null;
-  const wp = (data.winprobability || []).filter((w) => Number.isFinite(w.homeWinPercentage));
-  if (wp.length > 1) {
-    const last = wp.length - 1;
-    const drives = data.drives || {};
-    const allPlays = basketball ? data.plays || []
-      : [...(drives.previous || []), drives.current].flatMap((d) => (d && d.plays) || []);
-    const playAt = new Map(allPlays.map((p) => [String(p.id), p]));
+  const listedWp = (data.winprobability || []).filter((w) => Number.isFinite(w.homeWinPercentage));
+  if (listedWp.length > 1) {
+    const last = listedWp.length - 1;
     // A play ESPN doesn't list keeps the one before's; the opening kickoff
     // often isn't listed, so the start takes the first one that is.
-    const listed = wp.map((w) => playAt.get(String(w.playId)));
+    const listed = listedWp.map((w) => playAt.get(String(w.playId)));
     let moment = [null, '', null, null];
-    const moments = [listed.find(Boolean), ...listed.slice(1)].map((p) => {
+    let time = 0;
+    let total = 0;
+    const timeline = [listed.find(Boolean), ...listed.slice(1)].map((p, i) => {
       if (p) {
         moment = [
           (p.period && p.period.number) || null,
@@ -866,9 +941,21 @@ function normalizeGameStats(data, game) {
           (flipped ? p.homeScore : p.awayScore) ?? null,
           (flipped ? p.awayScore : p.homeScore) ?? null,
         ];
+        time = gameTime(moment[0], moment[1]) ?? time;
+        total = totalOf(p);
       }
-      return moment;
+      const made = Boolean(p) && scoreIds.has(String(listedWp[i].playId)); // unlisted: only its place in the list is known
+      return { w: listedWp[i], moment, time, total, made };
     });
+    // The newest play stays last whatever its clock says: it's the chance to
+    // win now. If its clock is behind, it shows the latest one before it.
+    const newest = timeline.pop();
+    timeline.sort(byGameTime);
+    const before = timeline[timeline.length - 1];
+    if (newest.time < before.time) newest.moment = [...before.moment.slice(0, 2), ...newest.moment.slice(2)];
+    timeline.push(newest);
+    const wp = timeline.map((t) => t.w);
+    const moments = timeline.map((t) => t.moment);
     const point = (i) => {
       const w = wp[i];
       const home = flipped ? 1 - w.homeWinPercentage - (w.tiePercentage || 0) : w.homeWinPercentage;
@@ -879,7 +966,15 @@ function normalizeGameStats(data, game) {
     const step = Math.max(1, Math.ceil(wp.length / WIN_PROB_POINTS));
     const keep = new Set([last, ...scored]);
     for (let i = 0; i < last; i += step) keep.add(i);
-    winProb = { points: [...keep].sort((x, y) => x - y).map((i) => [...point(i), ...moments[i]]), scores: scored.map(point) };
+    const kept = [...keep].sort((x, y) => x - y);
+    winProb = { points: kept.map((i) => [...point(i), ...moments[i]]), scores: scored.map(point) }; // `scores`: only for pages opened before `scoring` had `point`
+    plays.forEach((p, n) => {
+      const i = at.get(String(p.id));
+      if (i === undefined) return;
+      const s = scoring[n];
+      s.point = kept.indexOf(i);
+      if (i > 0 && s.side) s.swing = Math.round((point(i)[1] - point(i - 1)[1]) * (s.side === 'home' ? 1 : -1));
+    });
   }
 
   const leadersBySide = bySide(data.leaders);
