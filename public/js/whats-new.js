@@ -18,102 +18,37 @@ const WN_ICON = {
 };
 
 const WHATS_NEW = {
-  release: '2026-12',
-  label: 'December update',
-  date: '2026-12-22',
+  release: '2026-12-26',
+  label: 'Holiday update',
+  date: '2026-12-26',
   cards: [
     {
-      title: 'The commish’s weekly report',
-      body: 'The commish’s weekly report now lives in the app: standings, <b class="wn-st">island picks 🏝️</b>, who’s hot and who’s not. React with an emoji, and catch up on old ones under Leaderboard → Reports.',
+      title: 'Live game stats',
+      body: 'After kickoff, the matchup panel becomes a live box score, with scoring plays and top players.',
       art: `
-        <div class="wn-rp"><span class="wn-rp-k">‼️ The commish’s report</span><span class="wn-rp-t">Weekly Report</span><span class="wn-rp-s">Week 16 · Dec 15–21</span></div>
-        <div class="wn-reacts"><span class="on">🔥 4</span><span>😂 2</span><span>🥶 1</span><span>👀</span><span>🐐</span></div>`,
+        <div class="wn-stat"><span><b>297</b>Total yards<b>230</b></span><i style="--a:56%"></i></div>
+        <div class="wn-stat"><span><b>33</b>Rushing<b>123</b></span><i class="r" style="--a:21%"></i></div>
+        <div class="wn-stat"><span><b>6/11</b>3rd down<b>5/14</b></span><i style="--a:60%"></i></div>`,
     },
     {
-      title: 'Tabs along the bottom',
-      body: 'Picks, Leaderboard and Settings now live in a bar along the bottom. Account is now <b>Settings</b>.',
+      title: 'Watch the lead slip away',
+      body: 'Every game now has a chance-to-win graph. Slide along it to find the exact moment your pick <b class="wn-st">fell apart</b>.',
       art: `
-        <div class="wn-ghost" style="width:70%"></div><div class="wn-ghost"></div><div class="wn-ghost" style="width:55%"></div>
-        <div class="wn-tabs"><span class="on"><i>${WN_ICON.picks}</i>Picks</span><span><i>${WN_ICON.board}</i>Leaderboard</span><span><i>${WN_ICON.gear}</i>Settings</span></div>`,
-      artClass: 'bottom',
+        <div class="wn-odds"><b>78%</b> to win<span class="wn-r">Q2 7:48</span></div>
+        <svg class="wn-line" viewBox="0 0 280 92" aria-hidden="true">
+          <path class="mid" d="M0 46H280"/>
+          <path class="a" d="M0 38L22 40 40 28 62 16 84 20 104 14 126 18 144 34 156 46"/>
+          <path class="b" d="M156 46L172 62 190 56 210 70 232 66 254 82 280 86"/>
+          <path class="cur" d="M104 0V92"/><circle cx="104" cy="14" r="6"/>
+        </svg>`,
     },
     {
-      title: 'A fresh Leaderboard',
-      body: 'Medals for the top three, a last-place zone, and ▲▼ for who moved. Tap a player for their stats.',
+      title: 'Straight to the action',
+      body: 'Picks opens on whichever league is live and goes right to the game. Rather start on the same league every time? Set a <b>Default league</b> in Settings.',
       art: `
-        <div class="wn-stand"><span class="medal m1 small">1</span>Player 1<span class="wn-r">142</span></div>
-        <div class="wn-stand"><span class="medal m2 small">2</span>Player 2<span class="wn-up">▲1</span><span class="wn-r">138</span></div>
-        <div class="wn-stand"><span class="medal m3 small">3</span>Player 3<span class="wn-dn">▼1</span><span class="wn-r">135</span></div>
-        <div class="wn-stand last"><span class="wn-lr">7</span>Last place<span class="wn-r">118</span></div>`,
-    },
-    {
-      title: 'Every week at a glance',
-      body: 'Switch the Leaderboard to <b>By week</b> to see everyone’s points, week by week.',
-      art: `
-        <div class="wn-grid">
-          <span class="hd"></span><span class="hd">W13</span><span class="hd">W14</span><span class="hd">W15</span><span class="hd">W16</span>
-          <span class="nm">Player 1</span><span class="h-r2">28</span><span class="h-top">20</span><span class="h-g2">14</span><span class="h-top">13</span>
-          <span class="nm">Player 2</span><span class="h-top">32</span><span class="h-r1">15</span><span class="h-r3">11</span><span class="h-g2">12</span>
-          <span class="nm">Player 3</span><span class="h-g2">31</span><span class="h-n">16</span><span class="h-top">16</span><span class="h-r3">9</span>
-        </div>`,
-    },
-    {
-      title: 'Lock in, then talk trash',
-      body: 'Lock in your pick to see everyone else’s, and who the league is still <b>waiting on</b>. Then tap the smiley to react to any pick, even your own.',
-      art: `
-        <div class="wn-row pend"><b>PHI</b><span class="wn-cap">Player 1, Player 2, you</span><span class="wn-r wn-reacts"><span class="on">🔥 2</span></span></div>
-        <div class="wn-row"><b>HOU</b><span class="wn-cap">Player 3</span><span class="wn-r wn-reacts"><span>😭 1</span><span>🤡 3</span></span></div>
-        <div class="wn-chips">Waiting on<span class="wn-chip">Player 4</span><span class="wn-chip">Player 5</span></div>`,
-    },
-    {
-      title: 'Just the leagues you play',
-      body: 'Not playing college basketball? Hide it in Settings → <b>League Visibility</b>.',
-      art: `
-        <div class="wn-swrow">NFL<span class="wn-sw on"></span></div>
-        <div class="wn-swrow">NCAAF<span class="wn-sw on"></span></div>
-        <div class="wn-swrow off">NCAAB<span class="wn-sw"></span></div>`,
-    },
-    {
-      title: 'Notifications that matter',
-      body: 'The weekly report now comes as a notification, and the commish can nudge you when you haven’t picked.',
-      art: `
-        <div class="wn-note"><img src="/icons/android-chrome-192x192.png" alt=""><span><b>‼️ Weekly Report</b><span>Week 16 is in the books. Who’s on an island?</span></span></div>
-        <div class="wn-note"><img src="/icons/android-chrome-192x192.png" alt=""><span><b>The commissioner is waiting on your pick</b><span>HOU @ PHI · locks Sun 1:00 PM. Get your pick in!</span></span></div>`,
-    },
-  ],
-  commishCards: [
-    {
-      title: 'Admin is now Commish',
-      body: 'The Commish tab opens on this week’s slate, with a tile for each job. The Players page got a cleanup too.',
-      art: `
-        <div class="wn-weekcard"><span><span class="wn-cap">This week</span><b>NFL Week 16</b></span><span class="wn-tag2">Posted</span></div>
-        <div class="wn-tile"><i></i>Slate<span class="wn-r">›</span></div>
-        <div class="wn-tile"><i></i>Weekly report<span class="wn-r">›</span></div>
-        <div class="wn-tile"><i></i>Auto-slate<span class="wn-r">›</span></div>`,
-    },
-    {
-      title: 'Auto-slate and Quick-slate',
-      body: 'Auto-slate builds each league’s slate on a schedule, then posts it or waits for your OK. <b class="wn-st">Quick-slate</b> fills one in with a tap.',
-      art: `
-        <div class="wn-row"><b>NFL</b><span class="wn-cap">Tue 9:00 AM</span><span class="wn-r wn-tag2">Posts itself</span></div>
-        <div class="wn-row"><b>NCAAF</b><span class="wn-cap">Mon 8:00 PM</span><span class="wn-r wn-tag2 wait">Waits for you</span></div>
-        <div class="wn-quick">${WN_ICON.bolt} Quick-slate</div>`,
-    },
-    {
-      title: 'Write the weekly report',
-      body: 'Standings, island picks and highlights fill themselves in; you add the trash talk, photos and GIFs. Publish now or schedule it.',
-      art: `
-        <div class="wn-sec"><i></i>Intro<span class="wn-r">↑ ↓ 👁</span></div>
-        <div class="wn-sec"><i></i>Standings<span class="wn-r">↑ ↓ 👁</span></div>
-        <div class="wn-sec hid"><i></i>Island picks 🏝️<span class="wn-r">hidden</span></div>
-        <div class="wn-pubs"><span class="ghost">Schedule</span><span>Publish</span></div>`,
-    },
-    {
-      title: 'Nudge a player',
-      body: 'Tap a name in a game’s <b>Waiting on</b> list to send that player a reminder.',
-      art: `
-        <div class="wn-row"><b>HOU</b> @ <b>PHI</b><span class="wn-r wn-cap">locks 1:00 PM</span></div>
-        <div class="wn-chips">Waiting on<span class="wn-chip sent">${WN_ICON.bell} Player 4 · sent</span><span class="wn-chip">${WN_ICON.bell} Player 5</span></div>`,
+        <div class="wn-seg"><span class="on">Smart</span><span>NFL</span><span>NCAAF</span><span>NCAAB</span></div>
+        <div class="wn-row"><b>HOU</b> @ <b>PHI</b><span class="wn-r wn-cap">Final</span></div>
+        <div class="wn-row live"><b>GB</b> @ <b>CHI</b><span class="wn-r wn-livetag">8:23 - 3rd</span></div>`,
     },
   ],
 };
