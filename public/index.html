@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-26">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-26c">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -119,7 +119,7 @@
   <script src="/js/api.js?v=2026-12-23"></script>
   <script src="/js/open-at.js?v=2026-12-24"></script>
   <script src="/js/team-colors.js?v=2026-12-26"></script>
-  <script src="/js/whats-new.js?v=2026-12-23f"></script>
+  <script src="/js/whats-new.js?v=2026-12-26b"></script>
   <script src="/js/report-view.js?v=2026-12-23"></script>
   <script>
     addLeagueLogos(); // league logos on the Picks and Board tabs
@@ -1750,7 +1750,7 @@
               ${data.winProb.scores.map(([x, p]) => `<i style="left:${x * 100}%;top:${100 - p}%"></i>`).join('')}
               <span class="gs-cursor"><i></i></span>
             </div>
-            <div class="gs-hint"><span>${teams.away} ahead below the line</span><span>Slide to look back</span></div>
+            <div class="gs-hint">Slide to look back</div>
           </div>`;
       }
       if (g.league === 'NCAAB') {

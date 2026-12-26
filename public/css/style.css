@@ -1498,7 +1498,7 @@ button.admin-edited-badge:focus-visible { outline: 2px solid var(--red); outline
 .gs-logo { width: 22px; height: 22px; object-fit: contain; vertical-align: middle; }
 .gs-line .gs-logo { display: block; }
 .gs-plays .gs-logo { width: 18px; height: 18px; margin-right: 3px; vertical-align: -4px; }
-.gs-hint .gs-logo, .gs-then .gs-logo, .gs-fact .gs-logo { width: 16px; height: 16px; vertical-align: -3px; }
+.gs-then .gs-logo, .gs-fact .gs-logo { width: 16px; height: 16px; vertical-align: -3px; }
 .gs-chance { display: flex; align-items: center; gap: 6px; min-height: 32px; margin-bottom: 10px; font-size: 0.8rem; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; }
 .gs-chance b { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 700; font-size: 1.9rem; line-height: 1; color: var(--text); white-space: nowrap; }
 .gs-chance .gs-logo { width: 30px; height: 30px; }
@@ -1525,7 +1525,7 @@ button.admin-edited-badge:focus-visible { outline: 2px solid var(--red); outline
 .gs-plot.scrub .gs-cursor { display: block; }
 .gs-cursor i { left: 1px; width: 16px; height: 16px; margin: -8px; background: var(--home-line); border-width: 3px; }
 .gs-cursor.away i { background: var(--away-line); }
-.gs-hint { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 0.72rem; font-weight: 700; color: var(--dim); }
+.gs-hint { margin-top: 10px; text-align: center; font-size: 0.72rem; font-weight: 700; color: var(--dim); }
 
 .gs-plays { list-style: none; margin: 0; padding: 0; }
 .gs-plays li { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 0; font-size: 0.86rem; font-weight: 600; line-height: 1.3; }
@@ -1672,6 +1672,25 @@ body.wn-open { overflow: hidden; }
 .wn-weekcard { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line2); }
 .wn-weekcard .wn-cap { display: block; color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.56rem; font-weight: 800; }
 .wn-weekcard b { display: block; font-family: var(--font-display); font-size: 1.05rem; color: var(--text); }
+.wn-stat span { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; font-size: 0.7rem; font-weight: 700; color: var(--dim); }
+.wn-stat b { font-family: var(--font-display); font-size: 1.15rem; line-height: 1.15; color: var(--text); }
+.wn-stat b:last-child { text-align: right; }
+/* --a: the left team's share; .r = the right team is ahead */
+.wn-stat i { display: block; height: 6px; margin-top: 3px; border-radius: 3px; background: linear-gradient(to right, var(--accent-border) calc(var(--a) - 1px), transparent 0 calc(var(--a) + 1px), var(--line2) 0); }
+.wn-stat i.r { background: linear-gradient(to right, var(--line2) calc(var(--a) - 1px), transparent 0 calc(var(--a) + 1px), var(--accent-border) 0); }
+.wn-odds { display: flex; align-items: baseline; gap: 6px; font-size: 0.72rem; font-weight: 700; color: var(--dim); }
+.wn-odds b { font-family: var(--font-display); font-size: 1.6rem; line-height: 1; color: var(--text); }
+.wn-line { width: 100%; min-height: 0; flex: 1; overflow: visible; fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.wn-line .mid { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 4; }
+.wn-line .a, .wn-line circle { stroke: var(--orange); }
+.wn-line .b { stroke: var(--cyan); }
+.wn-line .cur { stroke: var(--dim); stroke-width: 1.5; }
+.wn-line circle { fill: var(--orange); }
+.wn-seg { display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: var(--surface2); }
+.wn-seg span { flex: 1; padding: 6px 0; border-radius: 8px; text-align: center; font-size: 0.68rem; font-weight: 800; color: var(--dim); }
+.wn-seg .on { background: var(--accent); color: var(--on-accent); }
+.wn-row.live { box-shadow: inset 0 0 0 1px var(--red); }
+.wn-livetag { font-size: 0.66rem; font-weight: 800; color: var(--red); }
 .wn-tag2 { padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: 0.6rem; font-weight: 800; }
 .wn-tag2.wait { background: var(--orange-soft); color: var(--orange); }
 .wn-tile, .wn-sec { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 9px; background: var(--surface2); font-size: 0.74rem; font-weight: 800; color: var(--text); }
