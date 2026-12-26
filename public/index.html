@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-23p">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-24">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -91,6 +91,10 @@
     <div class="ios-install-arrow"></div>
   </div>
 
+  <!-- "1 prop to answer": shown at the bottom of the screen while an open
+       prop sits out of view above. Tapping it goes up to the prop. -->
+  <button type="button" id="propJump" class="prop-jump" hidden></button>
+
   <!-- Floating "lock in picks" bar: appears whenever the player has made a
        pick that isn't locked in yet on the currently-viewed week. Locking
        in is what unlocks pick-to-see for that game. Hidden by default. -->
@@ -113,6 +117,7 @@
   <script src="/js/tabbar.js?v=2026-12-21"></script>
 
   <script src="/js/api.js?v=2026-12-23"></script>
+  <script src="/js/open-at.js?v=2026-12-24"></script>
   <script src="/js/whats-new.js?v=2026-12-23f"></script>
   <script src="/js/report-view.js?v=2026-12-23"></script>
   <script>
@@ -129,7 +134,20 @@
       const shown = LEAGUES.filter((l) => !hiddenLeagues.has(l));
       return shown.length ? shown : LEAGUES;
     };
+    // The league the page was last on, on this device: only the first guess
+    // for which tab to highlight, until openFresh() has chosen one.
+    const LAST_LEAGUE_KEY = 'pickem-last-league';
     let league = shownLeagues()[0];
+    try {
+      const last = localStorage.getItem(LAST_LEAGUE_KEY);
+      if (shownLeagues().includes(last)) league = last;
+    } catch (e) { /* storage blocked */ }
+    let slate = null; // what's on in each league, from resolveCurrentWeeks()
+    // Set while a jump to the live games is waiting for the Picks view to be
+    // shown (the page was opened on the Leaderboard).
+    let jumpPending = false;
+    let userScrolled = false; // the player moved the page since the last load began
+    history.scrollRestoration = 'manual'; // the page chooses where to start
     // Each league has its own season year: basketball's 2026 season runs
     // into March 2027, so it isn't always the football year. The server's
     // current-week answer overwrites these.
@@ -170,7 +188,7 @@
       me = user;
       setHiddenLeagues(user.hidden_leagues || []);
       await weeksReady;
-      loadGames();
+      openFresh();
       // A report opened from its push notification, else the newest one if
       // this player hasn't seen it; the "What's new" pop-up (once per
       // release) waits until it's closed.
@@ -234,9 +252,10 @@
     // request fails or a league has no games yet.
     async function resolveCurrentWeeks() {
       try {
-        const { weeks, years, week_names } = await api.get(`/api/games/current-week?year=${yearByLeague.NFL}`);
+        const { weeks, years, week_names, slate: onNow } = await api.get(`/api/games/current-week?year=${yearByLeague.NFL}`);
         if (years) Object.assign(yearByLeague, years);
         setWeekNames(yearByLeague, week_names);
+        slate = onNow || null;
         if (weeks) {
           for (const lg of Object.keys(weekByLeague)) if (weeks[lg]) weekByLeague[lg] = weeks[lg];
         }
@@ -269,7 +288,6 @@
     if (initialTabParams.has('tab') || initialTabParams.has('report')) {
       history.replaceState(null, '', window.location.pathname);
     }
-    show(initialTab);
 
     document.getElementById('tabAccount').addEventListener('click', (e) => {
       if (!confirmLeaveIfUnlocked()) e.preventDefault();
@@ -293,33 +311,188 @@
       document.getElementById('picksView').style.display = which === 'picks' ? '' : 'none';
       document.getElementById('boardView').style.display = which === 'board' ? '' : 'none';
       window.pickemNav.setActive(which === 'board' ? 'tabBoard' : 'tabPicks');
+      updatePropJump();
       // The lock-in bar is about the picks on screen, so it only shows there.
       if (which === 'board') document.getElementById('lockPicksBar').style.display = 'none';
       else updateLockBar();
+      if (which === 'picks' && jumpPending) jumpToNow();
     }
 
+    // --- Where the page opens ---
+    // Opening the app starts on the player's default league (Settings; Smart
+    // picks whichever is live or next to kick off, see js/open-at.js), at
+    // its first live game, or the last finished one if nothing is on.
+    async function openFresh() {
+      league = OpenAt.chooseLeague({
+        setting: (me && me.default_league) || 'smart',
+        shown: shownLeagues(),
+        slate,
+        day: new Date().getDay(),
+      });
+      year = yearByLeague[league];
+      week = weekByLeague[league];
+      paintLeagueTabs();
+      rememberLeague();
+      if (await loadGames()) jumpToNow();
+    }
+
+    function rememberLeague() {
+      try { localStorage.setItem(LAST_LEAGUE_KEY, league); } catch (e) { /* storage blocked */ }
+    }
+
+    const picksBar = document.querySelector('#picksView .tabbar');
+    const picksShown = () => document.getElementById('picksView').style.display !== 'none';
+
+    // The league tabs stay pinned to the top of the screen, under the
+    // phone's status bar. This is where their bottom edge sits once pinned.
+    function pinnedBottom() {
+      return picksShown() ? (parseFloat(getComputedStyle(picksBar).top) || 0) + picksBar.offsetHeight : 0;
+    }
+
+    // Scrolls so `el` starts just under the pinned tabs.
+    function scrollUnderBar(el, behavior = 'auto') {
+      const y = el.getBoundingClientRect().top + window.scrollY - pinnedBottom() - 10;
+      window.scrollTo({ top: Math.max(0, y), behavior });
+    }
+
+    // Back up to the top of the list, unless the page is above it already.
+    function scrollToListTop() {
+      const area = document.getElementById('swipeArea');
+      if (area.getBoundingClientRect().top < pinnedBottom()) scrollUnderBar(area);
+    }
+
+    // Scrolls down to the first live game, else the last finished one; the
+    // top of the list if nothing has started. A quick glide, so it's clear
+    // where the page went. Leaves the page alone if the player has begun
+    // scrolling. With "Scroll to live games" off (Settings), always the top.
+    function jumpToNow() {
+      jumpPending = !picksShown();
+      if (jumpPending || userScrolled) return;
+      const i = me && me.scroll_to_live === false ? -1 : OpenAt.chooseCard(gameItems, Date.now());
+      // Looked up each time: a refresh can swap the card for a new one.
+      const card = () => (i >= 0 ? gamesList.querySelectorAll('.game')[i] : null);
+      // Already at the very top of the list: no need to scroll the logo off.
+      if (!card() || (i === 0 && !propsList.firstElementChild)) { scrollToListTop(); return; }
+      glideTo(card);
+    }
+
+    // Scrolls to getEl() with a quick ease-out, longer for longer trips. It
+    // aims afresh every frame, so cards shifting on the way (web fonts
+    // arriving) don't throw it off. Touching the page or a new load stops it.
+    const GLIDE_MIN_MS = 350;
+    const GLIDE_MAX_MS = 700;
+    let glide = 0; // the glide in progress; anything newer cancels it
+    function stopGlide() { glide += 1; }
+    function glideTo(getEl) {
+      stopGlide();
+      if (reduceMotion.matches) { scrollUnderBar(getEl()); return; }
+      const mine = glide;
+      const seq = loadSeq;
+      const from = window.scrollY;
+      let t0 = null;
+      let ms = 0;
+      const step = (t) => {
+        const el = getEl();
+        if (mine !== glide || !el || !picksShown()) return;
+        const to = Math.max(0, el.getBoundingClientRect().top + window.scrollY - pinnedBottom() - 10);
+        if (t0 === null) {
+          t0 = t;
+          ms = Math.min(GLIDE_MAX_MS, Math.max(GLIDE_MIN_MS, Math.abs(to - from) * 0.4));
+        }
+        const p = Math.min(1, (t - t0) / ms);
+        window.scrollTo(0, from + (to - from) * (1 - (1 - p) ** 3));
+        if (p < 1) requestAnimationFrame(step);
+        else if (document.fonts && document.fonts.status !== 'loaded') {
+          document.fonts.ready.then(() => {
+            if (mine === glide && seq === loadSeq && picksShown() && !userScrolled && getEl()) scrollUnderBar(getEl());
+          });
+        }
+      };
+      requestAnimationFrame(step);
+    }
+    for (const type of ['touchstart', 'mousedown', 'wheel', 'keydown']) {
+      window.addEventListener(type, stopGlide, { passive: true });
+    }
+    for (const type of ['touchmove', 'wheel', 'keydown']) {
+      window.addEventListener(type, () => { userScrolled = true; }, { passive: true });
+    }
+
+    // Phones keep the app in memory for days, so coming back to it after an
+    // hour counts as opening it again. Not if that would close something
+    // the player has open, or take them away from picks they haven't
+    // locked in.
+    const AWAY_MS = 60 * 60 * 1000;
+    let hiddenAt = null;
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
+      const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+      hiddenAt = null;
+      const busy = () => !me || !picksShown() || hasUnlockedPicks()
+        || !!document.querySelector('body.rp-open, body.wn-open, #picksView .drawer.open');
+      if (away < AWAY_MS || busy()) return;
+      weekByLeague[league] = week;
+      const from = `${league}:${week}`;
+      userScrolled = false;
+      await resolveCurrentWeeks();
+      // They got going while that was loading: leave them to it.
+      if (busy() || userScrolled || !from.startsWith(`${league}:`)) return;
+      openFresh();
+    });
+
+    // --- "1 prop to answer" ---
+    // Yes/no props sit above the games, so jumping down to a live game skips
+    // past them. While one that's still open and unanswered is out of view
+    // above, a button at the bottom of the screen goes back up to it.
+    const propJump = document.getElementById('propJump');
+    function openProps() {
+      return currentProps
+        .filter((p) => !(p.kind === 'spread' && p.game) && !p.locked && !p.my_answer)
+        .map((p) => (cardCache.get(`p:${p.id}`) || {}).el)
+        .filter((el) => el && el.isConnected);
+    }
+    function updatePropJump() {
+      const bottom = pinnedBottom();
+      const above = picksShown() ? openProps().filter((el) => el.getBoundingClientRect().bottom < bottom) : [];
+      propJump.hidden = above.length === 0;
+      if (!above.length) return;
+      // Just above the bottom tab bar, or the lock-in bar when that's up.
+      const lockBar = document.getElementById('lockPicksBar');
+      const over = lockBar.style.display !== 'none' ? lockBar : document.querySelector('.tabnav');
+      propJump.style.bottom = `${window.innerHeight - over.getBoundingClientRect().top + 10}px`;
+      propJump.innerHTML = `<span aria-hidden="true">↑</span> ${above.length} prop${above.length === 1 ? '' : 's'} to answer`;
+    }
+    propJump.addEventListener('click', () => {
+      const [first] = openProps();
+      if (first) scrollUnderBar(first, reduceMotion.matches ? 'auto' : 'smooth');
+    });
+    let scrollTick = false;
+    window.addEventListener('scroll', () => {
+      if (scrollTick) return;
+      scrollTick = true;
+      requestAnimationFrame(() => {
+        scrollTick = false;
+        const top = parseFloat(getComputedStyle(picksBar).top) || 0;
+        picksBar.classList.toggle('pinned', picksShown() && window.scrollY > 0 && picksBar.getBoundingClientRect().top <= top);
+        updatePropJump();
+      });
+    }, { passive: true });
+
     // League tabs (picks view). Switching league, by tab or by swipe,
-    // remembers the week each league was left on, and how far down its list
-    // the player had scrolled; coming back returns there. A league not
-    // visited yet starts at the top of its list. Returns a promise that
-    // settles once the new league is drawn, so the swipe can wait for it
-    // before sliding it in.
-    const scrollMemory = new Map(); // "NFL:12" -> window.scrollY
-    function selectLeague(next) {
-      scrollMemory.set(`${league}:${week}`, window.scrollY);
+    // remembers the week each league was left on, then scrolls down to its
+    // live games (jumpToNow; the swipe passes jump: false and does that
+    // itself once the league has slid in). Returns a promise that settles
+    // once the new league is drawn: true, or false if it didn't load.
+    function selectLeague(next, { jump = true } = {}) {
+      scrollToListTop();
       document.querySelectorAll('#picksView .league-tab').forEach((b) => b.classList.toggle('active', b.dataset.league === next));
       weekByLeague[league] = week; // remember where this league was left
       league = next;
       year = yearByLeague[league];
       week = weekByLeague[league]; // and jump to the other league's week
-      const saved = scrollMemory.get(`${league}:${week}`);
-      return loadGames().then(() => {
-        if (saved !== undefined) {
-          window.scrollTo(0, saved);
-          return;
-        }
-        const top = document.querySelector('#picksView .tabbar').getBoundingClientRect().top + window.scrollY - 12;
-        if (window.scrollY > top) window.scrollTo(0, Math.max(0, top));
+      rememberLeague();
+      return loadGames().then((loaded) => {
+        if (loaded && jump) jumpToNow();
+        return loaded;
       });
     }
     document.querySelectorAll('#picksView .league-tab').forEach((btn) => {
@@ -436,20 +609,30 @@
         }
         set(-dir * width, SLIDE); // slide this league off
         await after(200);
-        const loading = selectLeague(next); // also scrolls to where that league was left
+        const loading = selectLeague(next, { jump: false });
+        const seq = loadSeq;
         set(dir * width * 0.6); // the new league waits just off the other side
         await Promise.race([loading, after(700)]); // slide in once loaded (or after 0.7s regardless)
         requestAnimationFrame(() => {
           set(0, SLIDE);
-          setTimeout(() => { area.style.transition = ''; busy = false; }, 300);
+          setTimeout(() => {
+            area.style.transition = '';
+            busy = false;
+            // Slid in: now down to its live games.
+            loading.then((loaded) => { if (loaded && seq === loadSeq) jumpToNow(); });
+          }, 300);
         });
       };
       area.addEventListener('pointerup', end);
       area.addEventListener('pointercancel', end);
     })();
 
-    document.getElementById('weekUp').addEventListener('click', () => { week++; loadGames(); });
-    document.getElementById('weekDown').addEventListener('click', () => { if (week > 1) { week--; loadGames(); } });
+    document.getElementById('weekUp').addEventListener('click', () => { week++; changeWeek(); });
+    document.getElementById('weekDown').addEventListener('click', () => { if (week > 1) { week--; changeWeek(); } });
+    function changeWeek() {
+      scrollToListTop();
+      loadGames().then((loaded) => { if (loaded) jumpToNow(); });
+    }
 
     // Loads the week's games and props together. Yes/no props sit on top
     // (#propsList); below them straight-up games and spread picks share one
@@ -459,6 +642,10 @@
     // lists in place without flashing the "Loading…" placeholder, and only
     // redraws the cards whose data changed (see cardFor), so a panel the
     // player has open doesn't snap shut every 30s.
+    //
+    // Resolves to true once this league/week is on screen, false if it
+    // failed or a newer load took over.
+    let gameItems = []; // the cards in #gamesList, in order (see OpenAt.chooseCard)
     let loadSeq = 0;
     let gamesListSig = null;
     // The card on screen for each game/spread/prop ("g:<id>" / "p:<id>"),
@@ -469,6 +656,8 @@
       const seq = ++loadSeq;
       weekLabel.innerHTML = weekLabelHtml(league, year, week);
       if (!silent) {
+        userScrolled = false;
+        stopGlide();
         gamesList.innerHTML = '<div class="empty">Loading…</div>';
         propsList.innerHTML = '';
         picksMsg.innerHTML = '';
@@ -483,7 +672,7 @@
           // Props are non-fatal: on a failure keep what's on screen.
           api.get(`/api/props?${qs}`).catch(() => null),
         ]);
-        if (seq !== loadSeq) return; // a newer load (week/league switch) took over
+        if (seq !== loadSeq) return false; // a newer load (week/league switch) took over
         const props = propsRes ? propsRes.props : silent ? currentProps : [];
         currentGames = games;
         currentProps = props;
@@ -491,9 +680,12 @@
         renderPropsList(props);
         renderGamesList(games, props.filter((p) => p.kind === 'spread' && p.game));
         if (silent) cardCache.forEach(({ el }) => { if (el.isConnected && el._refreshPicks) el._refreshPicks(); });
+        updatePropJump();
+        return true;
       } catch (err) {
-        if (seq !== loadSeq) return;
+        if (seq !== loadSeq) return false;
         if (!silent) gamesList.innerHTML = `<div class="error-msg">${err.message}</div>`;
+        return false;
       }
     }
 
@@ -503,9 +695,10 @@
       if (sig === gamesListSig) return;
       gamesListSig = sig;
       const items = [
-        ...games.map((g) => ({ at: g.start_time, kind: 0, id: g.id, render: () => cardFor(`g:${g.id}`, g, renderGame) })),
-        ...spreads.map((p) => ({ at: p.game.start_time, kind: 1, id: p.id, render: () => cardFor(`p:${p.id}`, p, renderSpreadProp) })),
+        ...games.map((g) => ({ at: g.start_time, kind: 0, id: g.id, gameId: g.id, status: g.status, start_time: g.start_time, render: () => cardFor(`g:${g.id}`, g, renderGame) })),
+        ...spreads.map((p) => ({ at: p.game.start_time, kind: 1, id: p.id, gameId: p.game.id, status: p.game.status, start_time: p.game.start_time, render: () => cardFor(`p:${p.id}`, p, renderSpreadProp) })),
       ];
+      gameItems = items; // sorted below
       if (items.length === 0) {
         gamesList.innerHTML = `<div class="empty">No games selected yet for ${league} ${weekText(league, year, week)}.<br>Check back once the commissioner sets the slate.</div>`;
         return;
@@ -586,6 +779,7 @@
       document.getElementById('lockPicksTitle').textContent =
         `${n} pick${n === 1 ? '' : 's'} not locked in`;
       document.getElementById('lockPicksBar').style.display = n > 0 ? 'flex' : 'none';
+      updatePropJump(); // sits above this bar
     }
 
     // Warn before leaving the page (closing the tab, navigating away,
@@ -1060,12 +1254,12 @@
 
     // Scrolls just enough that the open panel, close bar included, sits
     // above the lock-in bar (or the bottom of the screen). A panel taller
-    // than the space lines its top up just under the header instead.
+    // than the space lines its top up just under the pinned tabs instead.
     function revealPanel(card, panel) {
       if (!card || !card.isConnected) return;
       const header = document.querySelector('.scorebar'); // scrolls away, so it may be off screen
       const bar = document.getElementById('lockPicksBar');
-      const top = Math.max(0, header ? header.getBoundingClientRect().bottom : 0) + 8;
+      const top = Math.max(pinnedBottom(), header ? header.getBoundingClientRect().bottom : 0) + 8;
       const tabnav = document.querySelector('.tabnav');
       const screenBottom = tabnav ? tabnav.getBoundingClientRect().top
         : window.visualViewport ? window.visualViewport.height : window.innerHeight;
@@ -1764,6 +1958,7 @@
       }
     }
 
+    show(initialTab);
     init();
   </script>
 </body>

@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap">
-<link rel="stylesheet" href="/css/style.css?v=2026-12-23p">
+<link rel="stylesheet" href="/css/style.css?v=2026-12-24">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
@@ -77,13 +77,25 @@
           <span><span class="t league-name" data-lg="NCAAF">NCAAF</span></span>
           <input type="checkbox" class="switch" data-league-toggle="NCAAF">
         </label>
-        <label class="switch-row">
+        <label class="switch-row" style="border-bottom:0">
           <span><span class="t league-name" data-lg="NCAAB">NCAAB</span></span>
           <input type="checkbox" class="switch" data-league-toggle="NCAAB">
         </label>
         <div id="leaguesMsg" style="font-size:0.75rem;color:var(--dim);margin-top:6px;line-height:1.5">
           Turn off a league to hide it from your Picks screen, like one that’s out of season. Turn it back on anytime.
         </div>
+        <div style="font-weight:700;font-size:0.92rem;margin:16px 0 8px" id="defaultLeagueLabel">Default league</div>
+        <div class="seg full" role="group" aria-labelledby="defaultLeagueLabel">
+          <button class="seg-opt" type="button" data-default-league="smart" aria-pressed="false">Smart</button>
+          <button class="seg-opt" type="button" data-default-league="NFL" aria-pressed="false">NFL</button>
+          <button class="seg-opt" type="button" data-default-league="NCAAF" aria-pressed="false">NCAAF</button>
+          <button class="seg-opt" type="button" data-default-league="NCAAB" aria-pressed="false">NCAAB</button>
+        </div>
+        <div id="defaultLeagueMsg" style="font-size:0.75rem;color:var(--dim);margin-top:10px;line-height:1.5"></div>
+        <label class="switch-row" style="margin-top:8px">
+          <span><span class="t">Scroll to live games</span><span class="d">Goes to the live game, or the last finished one, when you open a league or week</span></span>
+          <input type="checkbox" class="switch" id="scrollLiveToggle">
+        </label>
       </div>
 
       <div class="card" id="notifySection" style="display:none">
@@ -164,6 +176,8 @@
       loadStanding();
       initTheme();
       initLeagues();
+      initDefaultLeague();
+      initScrollToLive();
       initNotifications();
       initWhatsNew();
     }
@@ -321,6 +335,8 @@
           try {
             const r = await api.post('/api/auth/leagues', { hidden: next });
             me.hidden_leagues = r.hidden_leagues;
+            me.default_league = r.default_league;
+            paintDefaultLeague();
             msg.textContent = hint;
           } catch (err) {
             t.checked = !t.checked;
@@ -328,6 +344,59 @@
             msg.textContent = err.message;
           }
         });
+      });
+    }
+
+    // --- Default league ---
+    // Which tab the Picks screen opens on (js/open-at.js does the choosing).
+    // Leagues hidden above aren't offered; hiding the chosen one puts this
+    // back on Smart (the server does that, see POST /api/auth/leagues).
+    function paintDefaultLeague() {
+      const now = me.default_league || 'smart';
+      const hidden = me.hidden_leagues || [];
+      document.querySelectorAll('[data-default-league]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.defaultLeague === now));
+        b.style.display = hidden.includes(b.dataset.defaultLeague) ? 'none' : '';
+      });
+      document.getElementById('defaultLeagueMsg').textContent = now === 'smart'
+        ? 'Smart opens the league that’s live, or the next to kick off.'
+        : `Picks always opens on ${now}.`;
+    }
+    function initDefaultLeague() {
+      paintDefaultLeague();
+      document.querySelectorAll('[data-default-league]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const prev = me.default_league;
+          const next = btn.dataset.defaultLeague;
+          if (next === prev) return;
+          me.default_league = next; // apply instantly, then save
+          paintDefaultLeague();
+          try {
+            await api.post('/api/auth/default-league', { default_league: next });
+          } catch (err) {
+            if (me.default_league !== next) return; // changed again since
+            me.default_league = prev;
+            paintDefaultLeague();
+            document.getElementById('defaultLeagueMsg').textContent = err.message;
+          }
+        });
+      });
+    }
+
+    // --- Scroll to live games ---
+    function initScrollToLive() {
+      const toggle = document.getElementById('scrollLiveToggle');
+      toggle.checked = me.scroll_to_live;
+      toggle.addEventListener('change', async () => {
+        toggle.disabled = true;
+        try {
+          const r = await api.post('/api/auth/scroll-to-live', { on: toggle.checked });
+          me.scroll_to_live = r.scroll_to_live;
+        } catch (err) {
+          toggle.checked = me.scroll_to_live;
+        } finally {
+          toggle.disabled = false;
+        }
       });
     }
 
